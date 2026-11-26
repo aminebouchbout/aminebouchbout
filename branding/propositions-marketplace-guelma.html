@@ -1,0 +1,203 @@
+<title>Marketplace Boumahra : noms et logos</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Inter:wght@400;500;600&family=Cairo:wght@600;800&family=Cinzel:wght@700&family=Baloo+2:wght@700;800&family=DM+Serif+Display&display=swap">
+<style>
+/* Layout: une planche de présentation, une proposition par bloc (logo à gauche, argumentaire à droite) */
+:root{
+  --bg:#F3F5F2; --surface:#FFFFFF; --fg:#18221F; --muted:#5A6762; --line:#DCE3DF; --accent:#0E5E57;
+  --display:"Bricolage Grotesque",system-ui,sans-serif;
+  --body:"Inter",system-ui,sans-serif;
+  --ar:"Cairo","Noto Naskh Arabic",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101715;--surface:#18211E;--fg:#E8EEEB;--muted:#9AA8A2;--line:#2A3632;--accent:#5CC2B5;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101715;--surface:#18211E;--fg:#E8EEEB;--muted:#9AA8A2;--line:#2A3632;--accent:#5CC2B5;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.6 var(--body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:40px 64px}
+.wrap{max-width:1060px;margin:0 auto;display:grid;gap:28px}
+header{display:grid;gap:10px;max-width:68ch}
+.eyebrow{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);font-weight:600}
+h1{font:800 clamp(30px,5vw,48px)/1.08 var(--display);margin:0;text-wrap:balance}
+header p{margin:0;color:var(--muted)}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.pill{border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:13px;color:var(--muted);background:var(--surface)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);overflow:hidden}
+.card.reco{border:2px solid var(--accent)}
+.stage{display:grid;place-items:center;gap:14px;padding:32px 20px;min-height:260px}
+.lockup{display:flex;align-items:center;gap:14px}
+.lockup svg.mark{width:84px;height:84px;flex:none}
+.wm{display:grid;line-height:1}
+.wm .lat{font-size:38px}
+.wm .ar{font:800 22px/1.3 var(--ar);margin-top:4px}
+.variants{display:flex;gap:10px;align-items:center}
+.variants .tile{width:52px;height:52px;border-radius:14px;display:grid;place-items:center}
+.variants .tile svg{width:38px;height:38px}
+.info{padding:28px;display:grid;gap:14px;align-content:start;border-left:1px solid var(--line);min-width:0}
+.info h2{font:800 28px/1.1 var(--display);margin:0;display:flex;flex-wrap:wrap;gap:10px;align-items:baseline}
+.info h2 small{font:600 13px var(--body);color:var(--accent);letter-spacing:.06em;text-transform:uppercase}
+.slogan{font-size:18px;font-weight:500;margin:0}
+.slogan span{display:block;font:600 16px/1.5 var(--ar);color:var(--muted);direction:rtl;text-align:left}
+dl{margin:0;display:grid;grid-template-columns:110px 1fr;gap:6px 14px;font-size:15px}
+dt{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.08em;padding-top:3px}
+dd{margin:0}
+.sw{display:flex;gap:8px;flex-wrap:wrap}
+.sw i{display:inline-flex;align-items:center;gap:6px;font-style:normal;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.sw i::before{content:"";width:18px;height:18px;border-radius:5px;background:var(--c);border:1px solid var(--line)}
+.next{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:28px;display:grid;gap:12px}
+.next h2{font:800 24px var(--display);margin:0}
+.next ol{margin:0;padding-left:20px;display:grid;gap:8px;max-width:75ch}
+@media (max-width:760px){.card{grid-template-columns:1fr}.info{border-left:0;border-top:1px solid var(--line)}dl{grid-template-columns:1fr}dt{padding-top:6px}}
+@media (max-width:420px){.lockup svg.mark{width:64px;height:64px}.wm .lat{font-size:30px}}
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">Guelma · Boumahra Ahmed · Identité de marque</div>
+  <h1>5 noms et 5 logos pour la marketplace de Boumahra</h1>
+  <p>Une seule plateforme pour acheter et vendre tous les produits, trouver un artisan et faire transporter ses objets. Chaque proposition joue sur un trait réel de la région : le nom de la commune, l'antique Calama, l'oued Seybouse, la darija.</p>
+  <div class="pills"><span class="pill">Produits toutes catégories</span><span class="pill">Plomberie, bricolage, électricité</span><span class="pill">Transport d'objets</span></div>
+</header>
+
+<!-- 1. MAHARA -->
+<article class="card reco">
+  <div class="stage" style="background:#0E5E57">
+    <div class="lockup">
+      <svg class="mark" viewBox="0 0 100 100" aria-hidden="true">
+        <rect width="100" height="100" rx="24" fill="#F6F1E4"/>
+        <polyline points="20,76 20,44 35,29 50,44 65,29 80,44 80,76" fill="none" stroke="#0E5E57" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+        <path d="M50 52c-6 0-10 4.5-10 10 0 7 10 15 10 15s10-8 10-15c0-5.5-4-10-10-10z" fill="#F2A93B"/>
+        <circle cx="50" cy="62" r="3.6" fill="#0E5E57"/>
+      </svg>
+      <div class="wm" style="color:#F6F1E4"><span class="lat" style="font-family:var(--display);font-weight:800;letter-spacing:-.02em">mahara</span><span class="ar" style="color:#F2A93B">مهارة</span></div>
+    </div>
+    <div class="variants">
+      <div class="tile" style="background:#F2A93B"><svg viewBox="0 0 100 100"><polyline points="20,76 20,44 35,29 50,44 65,29 80,44 80,76" fill="none" stroke="#0E5E57" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/></svg></div>
+      <div class="tile" style="background:#F6F1E4"><svg viewBox="0 0 100 100"><polyline points="20,76 20,44 35,29 50,44 65,29 80,44 80,76" fill="none" stroke="#0E5E57" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/><circle cx="50" cy="64" r="7" fill="#F2A93B"/></svg></div>
+    </div>
+  </div>
+  <div class="info">
+    <h2>Mahara <small>Notre recommandation</small></h2>
+    <p class="slogan">« Le savoir-faire de Boumahra, à portée de main. »<span>كل ما تحتاجه، بمهارة أهل بومهرة</span></p>
+    <dl>
+      <dt>Sens</dt><dd>Double lecture : <b>Mahara</b> est tiré de Bou<b>mahra</b>, et مهارة veut dire « compétence, savoir-faire » en arabe. Parfait pour les services d'artisans.</dd>
+      <dt>Logo</dt><dd>Un « M » dessiné par deux toits de maisons (le quartier, le foyer), avec une épingle de localisation au centre : tout est près de chez vous.</dd>
+      <dt>Couleurs</dt><dd class="sw"><i style="--c:#0E5E57">#0E5E57 vert sapin</i><i style="--c:#F2A93B">#F2A93B safran</i><i style="--c:#F6F1E4">#F6F1E4 crème</i></dd>
+      <dt>Points forts</dt><dd>Court, facile à dire en arabe, français et darija. Peut grandir vers d'autres wilayas sans changer de nom.</dd>
+    </dl>
+  </div>
+</article>
+
+<!-- 2. CALAMA SOUK -->
+<article class="card">
+  <div class="stage" style="background:#E9E1CF">
+    <div class="lockup">
+      <svg class="mark" viewBox="0 0 100 100" aria-hidden="true">
+        <path d="M37 40v-8a13 13 0 0 1 26 0v8" fill="none" stroke="#2F3A8F" stroke-width="7" stroke-linecap="round"/>
+        <rect x="18" y="38" width="64" height="50" rx="8" fill="#2F3A8F"/>
+        <path d="M28 88V70a6 6 0 0 1 12 0v18zM44 88V70a6 6 0 0 1 12 0v18zM60 88V70a6 6 0 0 1 12 0v18z" fill="#E9E1CF"/>
+        <rect x="24" y="50" width="52" height="5" rx="2.5" fill="#C9A44C"/>
+      </svg>
+      <div class="wm" style="color:#2F3A8F"><span class="lat" style="font-family:'Cinzel',serif;font-weight:700;font-size:32px;letter-spacing:.06em">CALAMA</span><span class="ar" style="color:#8A6A1E">سوق كالاما</span></div>
+    </div>
+    <div class="variants">
+      <div class="tile" style="background:#2F3A8F"><svg viewBox="0 0 100 100"><path d="M24 84V58a11 11 0 0 1 22 0v26zM54 84V58a11 11 0 0 1 22 0v26z" fill="#E9E1CF"/><rect x="18" y="28" width="64" height="8" rx="4" fill="#C9A44C"/></svg></div>
+    </div>
+  </div>
+  <div class="info">
+    <h2>Calama Souk</h2>
+    <p class="slogan">« Le grand souk de Guelma, ouvert 24h/24. »<span>سوق قالمة الكبير، مفتوح ليل نهار</span></p>
+    <dl>
+      <dt>Sens</dt><dd><b>Calama</b> est le nom antique de Guelma. Il donne une image de sérieux et d'ancrage historique.</dd>
+      <dt>Logo</dt><dd>Un sac de courses dont le bas reprend les arcades du théâtre romain de Guelma, avec une frise dorée.</dd>
+      <dt>Couleurs</dt><dd class="sw"><i style="--c:#2F3A8F">#2F3A8F bleu nuit</i><i style="--c:#C9A44C">#C9A44C or antique</i><i style="--c:#E9E1CF">#E9E1CF pierre</i></dd>
+      <dt>Points forts</dt><dd>Fierté locale, nom à l'échelle de toute la wilaya. Un peu plus « institutionnel » que les autres.</dd>
+    </dl>
+  </div>
+</article>
+
+<!-- 3. JIBLI -->
+<article class="card">
+  <div class="stage" style="background:#17223B">
+    <div class="lockup">
+      <svg class="mark" viewBox="0 0 100 100" aria-hidden="true">
+        <rect width="100" height="100" rx="50" fill="#E4572E"/>
+        <rect x="38" y="30" width="38" height="38" rx="6" fill="#FFF4EC"/>
+        <rect x="54" y="30" width="6" height="14" fill="#E4572E"/>
+        <path d="M18 40h14M12 52h20M18 64h14" stroke="#FFF4EC" stroke-width="5" stroke-linecap="round"/>
+        <path d="M38 74h38" stroke="#17223B" stroke-width="4" stroke-linecap="round" opacity=".35"/>
+      </svg>
+      <div class="wm" style="color:#FFF4EC"><span class="lat" style="font-family:'Baloo 2',sans-serif;font-weight:800;font-size:44px">jibli<span style="color:#E4572E">.</span></span><span class="ar" style="color:#E4572E">جيبلي</span></div>
+    </div>
+  </div>
+  <div class="info">
+    <h2>Jibli</h2>
+    <p class="slogan">« Tu cherches ? On te le jibli. »<span>واش تحتاج؟ نجيبوهولك حتى للدار</span></p>
+    <dl>
+      <dt>Sens</dt><dd>En darija, جيبلي veut dire « ramène-moi ». Le nom parle à tout le monde, des jeunes aux parents.</dd>
+      <dt>Logo</dt><dd>Un colis en mouvement avec des traits de vitesse, dans un rond orange : met en avant la livraison et le transport d'objets.</dd>
+      <dt>Couleurs</dt><dd class="sw"><i style="--c:#E4572E">#E4572E orange vif</i><i style="--c:#17223B">#17223B bleu marine</i><i style="--c:#FFF4EC">#FFF4EC blanc chaud</i></dd>
+      <dt>Points forts</dt><dd>Très mémorisable, idéal pour les réseaux sociaux. Attention : nom assez courant, vérifier qu'il est libre au CNRC et à l'INAPI.</dd>
+    </dl>
+  </div>
+</article>
+
+<!-- 4. SEYBOUSE -->
+<article class="card">
+  <div class="stage" style="background:#EAF3EE">
+    <div class="lockup">
+      <svg class="mark" viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="46" fill="#2E7D4F"/>
+        <path d="M66 30c-6-5-26-6-28 6s28 10 26 24-22 12-30 6" fill="none" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round"/>
+        <path d="M14 74c8 5 14 5 22 0s14-5 22 0 14 5 22 0" fill="none" stroke="#7CC4E4" stroke-width="5" stroke-linecap="round"/>
+      </svg>
+      <div class="wm" style="color:#1F5A38"><span class="lat" style="font-family:'DM Serif Display',serif;font-size:36px">Seybouse</span><span class="ar" style="color:#3A8FB7">سيبوس ماركت</span></div>
+    </div>
+  </div>
+  <div class="info">
+    <h2>Seybouse Market</h2>
+    <p class="slogan">« Tout circule ici : produits, services, transport. »<span>كل شي يمشي هنا، كيما وادي سيبوس</span></p>
+    <dl>
+      <dt>Sens</dt><dd>L'oued <b>Seybouse</b> traverse la région : une image de flux, d'échanges et de fertilité.</dd>
+      <dt>Logo</dt><dd>Un « S » blanc qui coule comme l'oued, au-dessus d'une vague bleue, dans un cercle vert (les champs de Guelma).</dd>
+      <dt>Couleurs</dt><dd class="sw"><i style="--c:#2E7D4F">#2E7D4F vert champ</i><i style="--c:#7CC4E4">#7CC4E4 bleu oued</i><i style="--c:#EAF3EE">#EAF3EE vert pâle</i></dd>
+      <dt>Points forts</dt><dd>Élégant et régional. Moins directement lié à Boumahra.</dd>
+    </dl>
+  </div>
+</article>
+
+<!-- 5. BOUMA -->
+<article class="card">
+  <div class="stage" style="background:#FFF6D6">
+    <div class="lockup">
+      <svg class="mark" viewBox="0 0 100 100" aria-hidden="true">
+        <rect width="100" height="100" rx="24" fill="#1B1B1B"/>
+        <path d="M14 26h10l8 36h40l8-26H30" fill="none" stroke="#FFD23F" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+        <circle cx="38" cy="76" r="7" fill="#FFD23F"/>
+        <g transform="translate(66 76)" fill="#FFD23F"><circle r="7"/><rect x="-2.5" y="-11" width="5" height="22" rx="1.5"/><rect x="-11" y="-2.5" width="22" height="5" rx="1.5"/></g>
+        <circle cx="66" cy="76" r="2.6" fill="#1B1B1B"/>
+      </svg>
+      <div class="wm" style="color:#1B1B1B"><span class="lat" style="font-family:var(--display);font-weight:800;font-size:40px;letter-spacing:-.03em">bouma<span style="color:#D99A00">.dz</span></span><span class="ar">بوما</span></div>
+    </div>
+  </div>
+  <div class="info">
+    <h2>Bouma.dz</h2>
+    <p class="slogan">« Achète, répare, déménage. Tout à Bouma. »<span>شري، صلّح، رفّد… كلش في بوما</span></p>
+    <dl>
+      <dt>Sens</dt><dd>Le surnom familier de Boumahra que les habitants utilisent déjà. Proche, sympathique, local.</dd>
+      <dt>Logo</dt><dd>Un chariot de courses dont une roue est un écrou-outil : le commerce et les services de bricolage réunis.</dd>
+      <dt>Couleurs</dt><dd class="sw"><i style="--c:#FFD23F">#FFD23F jaune chantier</i><i style="--c:#1B1B1B">#1B1B1B noir</i><i style="--c:#FFF6D6">#FFF6D6 jaune clair</i></dd>
+      <dt>Points forts</dt><dd>Contraste fort, très visible sur une enseigne ou un camion de transport.</dd>
+    </dl>
+  </div>
+</article>
+
+<section class="next">
+  <h2>Prochaines étapes</h2>
+  <ol>
+    <li>Choisir 1 ou 2 noms préférés et les tester auprès de 10 à 20 personnes de Boumahra (commerçants, artisans, clients).</li>
+    <li>Vérifier la disponibilité du nom au <b>CNRC</b> (registre du commerce) et déposer la marque à l'<b>INAPI</b>.</li>
+    <li>Réserver le nom de domaine (.dz ou .com) et les pages Facebook, Instagram et TikTok.</li>
+    <li>Je peux ensuite finaliser le logo choisi : fichiers SVG/PNG, version enseigne, icône d'application, cartes de visite et premières publications.</li>
+  </ol>
+</section>
+</div>
