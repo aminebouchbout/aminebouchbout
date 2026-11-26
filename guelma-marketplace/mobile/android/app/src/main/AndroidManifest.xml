@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
-        android:label="guelma_market"
+        android:label="Souk Guelma"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

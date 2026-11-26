@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Proposition C : le panier d'olivier. Un sac couleur miel et une branche d'olivier : produits du terroir. -->
+  <rect width="512" height="512" rx="112" fill="#1F7A4D"/>
+  <path d="M196 196 V158 A60 60 0 0 1 316 158 V196" fill="none" stroke="#FFF6E5" stroke-width="24" stroke-linecap="round"/>
+  <path d="M132 190 H380 L360 410 Q357 436 330 436 H182 Q155 436 152 410 Z" fill="#E09A2B"/>
+  <path d="M190 372 Q256 330 330 262" fill="none" stroke="#1F7A4D" stroke-width="9" stroke-linecap="round"/>
+  <ellipse cx="236" cy="322" rx="40" ry="17" transform="rotate(-50 236 322)" fill="#1F7A4D"/>
+  <ellipse cx="290" cy="318" rx="40" ry="17" transform="rotate(20 290 318)" fill="#1F7A4D"/>
+  <ellipse cx="300" cy="262" rx="36" ry="15" transform="rotate(-60 300 262)" fill="#1F7A4D"/>
+  <circle cx="214" cy="372" r="15" fill="#FFF6E5"/>
+  <circle cx="252" cy="364" r="13" fill="#2B5A33"/>
+</svg>

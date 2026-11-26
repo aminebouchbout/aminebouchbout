@@ -142,7 +142,11 @@ class _FeedScreenState extends State<FeedScreen> {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text(appName, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: brand)),
+                    Row(children: [
+                      Image.asset('assets/logo.png', width: 36, height: 36),
+                      const SizedBox(width: 10),
+                      const Text(appName, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: brand)),
+                    ]),
                     const SizedBox(height: 12),
                     InkWell(
                       key: const Key('home.search'),

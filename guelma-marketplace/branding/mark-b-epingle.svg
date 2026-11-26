@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Proposition B : l'épingle locale. Un repère de carte qui contient un sac de courses : « près de chez vous ». -->
+  <rect width="512" height="512" rx="112" fill="#FFF6E5"/>
+  <path d="M256 462 C196 392 96 312 96 214 A160 160 0 0 1 416 214 C416 312 316 392 256 462 Z" fill="#1F7A4D"/>
+  <path d="M214 176 V154 A42 42 0 0 1 298 154 V176" fill="none" stroke="#E09A2B" stroke-width="18" stroke-linecap="round"/>
+  <path d="M176 176 H336 L326 296 Q324 314 306 314 H206 Q188 314 186 296 Z" fill="#FFFFFF"/>
+  <circle cx="226" cy="214" r="9" fill="#E09A2B"/>
+  <circle cx="286" cy="214" r="9" fill="#E09A2B"/>
+</svg>

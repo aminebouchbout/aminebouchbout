@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Proposition A : l'échoppe du souk. Auvent rayé vert et miel, porte en arc (clin d'œil au théâtre romain de Guelma). -->
+  <rect width="512" height="512" rx="112" fill="#1F7A4D"/>
+  <rect x="128" y="206" width="256" height="196" rx="14" fill="#FFFFFF"/>
+  <path d="M216 402 V302 A40 40 0 0 1 296 302 V402 Z" fill="#1F7A4D"/>
+  <rect x="148" y="250" width="48" height="40" rx="8" fill="#E09A2B"/>
+  <rect x="316" y="250" width="48" height="40" rx="8" fill="#E09A2B"/>
+  <g>
+    <rect x="96" y="112" width="80" height="64" fill="#E09A2B"/>
+    <path d="M96 176 A40 40 0 0 0 176 176 Z" fill="#E09A2B"/>
+    <rect x="176" y="112" width="80" height="64" fill="#FFF6E5"/>
+    <path d="M176 176 A40 40 0 0 0 256 176 Z" fill="#FFF6E5"/>
+    <rect x="256" y="112" width="80" height="64" fill="#E09A2B"/>
+    <path d="M256 176 A40 40 0 0 0 336 176 Z" fill="#E09A2B"/>
+    <rect x="336" y="112" width="80" height="64" fill="#FFF6E5"/>
+    <path d="M336 176 A40 40 0 0 0 416 176 Z" fill="#FFF6E5"/>
+    <rect x="88" y="100" width="336" height="20" rx="10" fill="#FFFFFF"/>
+  </g>
+</svg>

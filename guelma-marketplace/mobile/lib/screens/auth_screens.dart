@@ -31,7 +31,7 @@ class WelcomeScreen extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              const Icon(Icons.storefront, size: 88, color: brand),
+              Center(child: Image.asset('assets/logo.png', width: 128, height: 128, semanticLabel: appName)),
               const SizedBox(height: 16),
               const Text(appName,
                   textAlign: TextAlign.center, style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800, color: brand)),
