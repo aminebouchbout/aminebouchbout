@@ -1,0 +1,29 @@
+# Environnement local complet : PostgreSQL + API.
+# Lancer : docker compose up --build   (puis : docker compose exec api npm run db:seed)
+# Pour la production, utiliser une base managée et des secrets réels (voir README).
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: guelma
+      POSTGRES_PASSWORD: guelma-dev-password
+      POSTGRES_DB: guelma
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Pas de port exposé : seule l'API accède à la base.
+
+  api:
+    build: ./backend
+    depends_on: [db]
+    ports:
+      - "3000:3000"
+    env_file: ./backend/.env
+    environment:
+      DATABASE_URL: postgresql://guelma:guelma-dev-password@db:5432/guelma
+      NODE_ENV: development
+    volumes:
+      - storage:/app/storage
+
+volumes:
+  pgdata:
+  storage:
