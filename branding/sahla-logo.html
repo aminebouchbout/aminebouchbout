@@ -1,0 +1,184 @@
+<title>Sahla : logo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@800&family=Inter:wght@400;500;600&family=Cairo:wght@700;900&family=Bricolage+Grotesque:opsz,wght@12..96,800&display=swap">
+<style>
+/* Layout: planche de logo. Concept principal en grand, puis déclinaisons, mises en situation, et 2 pistes alternatives */
+:root{
+  --bg:#F4F7F5; --surface:#FFFFFF; --fg:#10261C; --muted:#57695F; --line:#DAE4DE; --accent:#0BA360;
+  --green:#0BA360; --sun:#FFC93C; --ink:#10261C; --mint:#E6F7EE;
+  --logo:"Baloo 2","Arial Rounded MT Bold",system-ui,sans-serif;
+  --display:"Bricolage Grotesque",system-ui,sans-serif;
+  --body:"Inter",system-ui,sans-serif;
+  --ar:"Cairo","Noto Kufi Arabic",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0D1612;--surface:#15201B;--fg:#E7F0EB;--muted:#97AAA0;--line:#26352E;--accent:#3BD18A;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0D1612;--surface:#15201B;--fg:#E7F0EB;--muted:#97AAA0;--line:#26352E;--accent:#3BD18A;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.6 var(--body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:36px 64px}
+.wrap{max-width:1060px;margin:0 auto;display:grid;gap:36px}
+.eyebrow{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);font-weight:600}
+h1{font:800 clamp(28px,4.6vw,44px)/1.1 var(--display);margin:4px 0 8px;text-wrap:balance}
+h2{font:800 24px/1.2 var(--display);margin:0 0 6px}
+p{margin:0;max-width:68ch}
+.muted{color:var(--muted)}
+.hero{background:var(--green);border-radius:22px;padding:48px 20px;display:grid;place-items:center;gap:18px}
+.hero svg{width:min(520px,100%);height:auto}
+.hero .tag{color:#fff;font:600 17px var(--body);text-align:center}
+.hero .tag span{display:block;font:700 18px var(--ar);color:var(--sun)}
+.explain{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.explain div{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:6px}
+.explain b{font:800 17px var(--display)}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.tile{border-radius:16px;aspect-ratio:1/1;max-width:100%;display:grid;place-items:center;padding:18px;border:1px solid var(--line)}
+.tile svg{width:100%;height:auto}
+.cap{font-size:13px;color:var(--muted);margin-top:6px}
+.sw{display:flex;flex-wrap:wrap;gap:12px}
+.sw div{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 14px 8px 8px;font-size:14px}
+.sw i{width:36px;height:36px;border-radius:8px;background:var(--c);border:1px solid var(--line)}
+.sw small{display:block;color:var(--muted);font-variant-numeric:tabular-nums}
+.mock{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;align-items:stretch}
+.mock>div{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;display:grid;place-items:center}
+.mock svg{width:100%;height:auto}
+.alts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.alt{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.alt .art{padding:30px 20px;display:grid;place-items:center}
+.alt .art svg{width:min(320px,100%);height:auto}
+.alt .txt{padding:16px 20px 20px;display:grid;gap:4px}
+.alt .txt b{font:800 18px var(--display)}
+@media (max-width:820px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.explain,.mock,.alts{grid-template-columns:1fr}}
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">Identité visuelle · Boumahra Ahmed, Guelma</div>
+  <h1>Le logo Sahla</h1>
+  <p class="muted">Sahla (ساهلة) veut dire « c'est facile ». Le logo doit donc sourire : un mot rond et amical, souligné d'un sourire jaune qui finit par une coche, le signe que c'est fait.</p>
+</header>
+
+<!-- LOGO PRINCIPAL -->
+<section class="hero" aria-label="Logo principal">
+  <svg viewBox="0 0 360 170" role="img" aria-label="Logo Sahla">
+    <text x="30" y="104" font-family="'Baloo 2','Arial Rounded MT Bold',sans-serif" font-weight="800" font-size="112" fill="#FFFFFF" textLength="290" lengthAdjust="spacingAndGlyphs">sahla</text>
+    <path d="M44 122 Q170 172 286 118" fill="none" stroke="#FFC93C" stroke-width="13" stroke-linecap="round"/>
+    <path d="M276 106 L290 120 L318 88" fill="none" stroke="#FFC93C" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <div class="tag">Achète, vends, répare, transporte. Sahla !<span>شري، بيع، صلّح، رفّد… ساهلة!</span></div>
+</section>
+
+<section class="explain">
+  <div><b>Le mot rond</b><p class="muted">Des lettres pleines et arrondies, en minuscules : ça se lit comme une conversation entre voisins, pas comme une administration.</p></div>
+  <div><b>Le sourire</b><p class="muted">La courbe jaune sous le mot, c'est le client content. On la reconnaît même sans le texte.</p></div>
+  <div><b>La coche</b><p class="muted">Le sourire se termine en ✓ : commande livrée, robinet réparé, meuble transporté. C'est réglé.</p></div>
+</section>
+
+<!-- DÉCLINAISONS -->
+<section>
+  <h2>Déclinaisons</h2>
+  <p class="muted" style="margin-bottom:14px">Le même logo pour l'application, les réseaux sociaux, les enseignes et les petits formats.</p>
+  <div class="grid">
+    <div>
+      <div class="tile" style="background:#0BA360">
+        <svg viewBox="0 0 100 100"><text x="50" y="62" text-anchor="middle" font-family="'Baloo 2',sans-serif" font-weight="800" font-size="72" fill="#fff">s</text><path d="M28 72 Q50 88 70 70" fill="none" stroke="#FFC93C" stroke-width="7" stroke-linecap="round"/><path d="M66 64 L72 70 L84 56" fill="none" stroke="#FFC93C" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div class="cap">Icône d'application</div>
+    </div>
+    <div>
+      <div class="tile" style="background:#FFC93C;border-radius:50%">
+        <svg viewBox="0 0 100 100"><text x="50" y="62" text-anchor="middle" font-family="'Baloo 2',sans-serif" font-weight="800" font-size="72" fill="#10261C">s</text><path d="M28 72 Q50 88 70 70" fill="none" stroke="#0BA360" stroke-width="7" stroke-linecap="round"/><path d="M66 64 L72 70 L84 56" fill="none" stroke="#0BA360" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div class="cap">Photo de profil Facebook / Instagram</div>
+    </div>
+    <div>
+      <div class="tile" style="background:#FFFFFF">
+        <svg viewBox="0 0 360 170"><text x="30" y="104" font-family="'Baloo 2',sans-serif" font-weight="800" font-size="112" fill="#0BA360" textLength="290" lengthAdjust="spacingAndGlyphs">sahla</text><path d="M44 122 Q170 172 286 118" fill="none" stroke="#FFC93C" stroke-width="13" stroke-linecap="round"/><path d="M276 106 L290 120 L318 88" fill="none" stroke="#FFC93C" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div class="cap">Sur fond blanc</div>
+    </div>
+    <div>
+      <div class="tile" style="background:#10261C">
+        <svg viewBox="0 0 360 200"><text x="180" y="96" text-anchor="middle" font-family="'Cairo',sans-serif" font-weight="900" font-size="104" fill="#FFFFFF">ساهلة</text><path d="M70 140 Q180 186 280 136" fill="none" stroke="#FFC93C" stroke-width="13" stroke-linecap="round"/><path d="M270 124 L284 138 L312 106" fill="none" stroke="#FFC93C" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div class="cap">Version arabe</div>
+    </div>
+  </div>
+</section>
+
+<!-- COULEURS -->
+<section>
+  <h2>Couleurs</h2>
+  <div class="sw" style="margin-top:12px">
+    <div><i style="--c:#0BA360"></i><span>Vert Sahla<small>#0BA360</small></span></div>
+    <div><i style="--c:#FFC93C"></i><span>Jaune sourire<small>#FFC93C</small></span></div>
+    <div><i style="--c:#10261C"></i><span>Vert nuit<small>#10261C</small></span></div>
+    <div><i style="--c:#E6F7EE"></i><span>Menthe claire<small>#E6F7EE</small></span></div>
+  </div>
+  <p class="muted" style="margin-top:12px">Le vert donne la confiance et rappelle les champs de Guelma. Le jaune apporte l'énergie, idéal pour attirer l'œil dans les vidéos pub.</p>
+</section>
+
+<!-- MISES EN SITUATION -->
+<section>
+  <h2>En situation</h2>
+  <p class="muted" style="margin-bottom:14px">Sur le camion de transport et sur la fin d'une vidéo pub (format story 9:16).</p>
+  <div class="mock">
+    <div>
+      <svg viewBox="0 0 520 260" role="img" aria-label="Camion Sahla">
+        <ellipse cx="260" cy="236" rx="230" ry="10" fill="#10261C" opacity=".12"/>
+        <rect x="30" y="50" width="330" height="160" rx="14" fill="#FFFFFF" stroke="#DAE4DE" stroke-width="3"/>
+        <rect x="30" y="178" width="330" height="32" fill="#0BA360"/>
+        <path d="M360 90h70l50 52v68H360z" fill="#0BA360"/>
+        <path d="M376 104h48l36 38h-84z" fill="#BFE9D5"/>
+        <rect x="360" y="178" width="120" height="32" fill="#0A8F54"/>
+        <circle cx="110" cy="214" r="26" fill="#10261C"/><circle cx="110" cy="214" r="10" fill="#C9D3CE"/>
+        <circle cx="410" cy="214" r="26" fill="#10261C"/><circle cx="410" cy="214" r="10" fill="#C9D3CE"/>
+        <text x="62" y="132" font-family="'Baloo 2',sans-serif" font-weight="800" font-size="86" fill="#0BA360" textLength="220" lengthAdjust="spacingAndGlyphs">sahla</text>
+        <path d="M72 146 Q168 184 256 142" fill="none" stroke="#FFC93C" stroke-width="10" stroke-linecap="round"/>
+        <path d="M248 132 L259 143 L281 118" fill="none" stroke="#FFC93C" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="195" y="200" text-anchor="middle" font-family="'Inter',sans-serif" font-weight="600" font-size="15" fill="#FFFFFF">Transport d'objets · Boumahra Ahmed</text>
+      </svg>
+    </div>
+    <div style="background:#0BA360;border-color:#0BA360">
+      <svg viewBox="0 0 180 320" role="img" aria-label="Fin de vidéo pub" style="max-width:220px">
+        <rect width="180" height="320" rx="18" fill="#0BA360"/>
+        <text x="90" y="70" text-anchor="middle" font-family="'Cairo',sans-serif" font-weight="700" font-size="15" fill="#FFFFFF">تحتاج بلومبي؟ كاميو؟ فريجيدار؟</text>
+        <text x="90" y="160" text-anchor="middle" font-family="'Baloo 2',sans-serif" font-weight="800" font-size="56" fill="#FFFFFF" textLength="136" lengthAdjust="spacingAndGlyphs">sahla</text>
+        <path d="M30 172 Q88 196 140 168" fill="none" stroke="#FFC93C" stroke-width="7" stroke-linecap="round"/>
+        <path d="M134 161 L141 168 L156 151" fill="none" stroke="#FFC93C" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="90" y="226" text-anchor="middle" font-family="'Cairo',sans-serif" font-weight="900" font-size="26" fill="#FFC93C">ساهلة!</text>
+        <rect x="30" y="262" width="120" height="34" rx="17" fill="#FFFFFF"/>
+        <text x="90" y="284" text-anchor="middle" font-family="'Inter',sans-serif" font-weight="600" font-size="13" fill="#0BA360">Télécharge l'app</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<!-- PISTES ALTERNATIVES -->
+<section>
+  <h2>Deux autres pistes, si vous voulez comparer</h2>
+  <p class="muted" style="margin-bottom:14px">Même nom, autre style.</p>
+  <div class="alts">
+    <div class="alt">
+      <div class="art" style="background:#FFF1EC">
+        <svg viewBox="0 0 320 130" role="img" aria-label="Piste sac souriant">
+          <path d="M36 44v-8a18 18 0 0 1 36 0v8" fill="none" stroke="#2B1B3F" stroke-width="8" stroke-linecap="round"/>
+          <rect x="16" y="40" width="76" height="72" rx="14" fill="#FF6B4A"/>
+          <circle cx="40" cy="66" r="5" fill="#2B1B3F"/><circle cx="68" cy="66" r="5" fill="#2B1B3F"/>
+          <path d="M36 84 Q54 100 72 84" fill="none" stroke="#2B1B3F" stroke-width="6" stroke-linecap="round"/>
+          <text x="108" y="94" font-family="'Bricolage Grotesque',sans-serif" font-weight="800" font-size="62" fill="#2B1B3F" textLength="196" lengthAdjust="spacingAndGlyphs">Sahla</text>
+        </svg>
+      </div>
+      <div class="txt"><b>Le sac souriant</b><p class="muted">Un sac de courses avec un visage content. Plus « shopping », très bon pour une mascotte animée dans les vidéos.</p></div>
+    </div>
+    <div class="alt">
+      <div class="art" style="background:#EFECFF">
+        <svg viewBox="0 0 320 130" role="img" aria-label="Piste bulle">
+          <path d="M20 22h76a14 14 0 0 1 14 14v46a14 14 0 0 1-14 14H50l-20 18v-18h-10A14 14 0 0 1 6 82V36a14 14 0 0 1 14-14z" fill="#5B3FD9"/>
+          <text x="58" y="80" text-anchor="middle" font-family="'Baloo 2',sans-serif" font-weight="800" font-size="62" fill="#3DDC97">S</text>
+          <text x="124" y="94" font-family="'Baloo 2',sans-serif" font-weight="800" font-size="64" fill="#5B3FD9" textLength="180" lengthAdjust="spacingAndGlyphs">sahla</text>
+        </svg>
+      </div>
+      <div class="txt"><b>La bulle</b><p class="muted">Une bulle de discussion : on demande, on reçoit une réponse. Plus moderne et « tech », dans un style application.</p></div>
+    </div>
+  </div>
+</section>
+</div>
