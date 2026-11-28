@@ -1,7 +1,7 @@
 # 2026-11-29-reel-claude-store
 
 Publication : 2026-11-29 (heure d'Algérie) — série Reels « Claude × Store », mode sombre
-Format : Reel 43 s, 1080×1920 — `reel.mp4` (avec musique et effets sonores), couverture `cover.jpg`
+Format : Reel 33 s, 1080×1920, style écran réel (screencast n8n) — `reel.mp4` (musique, clics et frappe clavier), couverture `cover.jpg`
 
 ## Caption (copier-coller)
 

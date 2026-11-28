@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#0a0a0c;color:#fff;font-family:'Cairo',sans-serif}
+bdi{unicode-bidi:isolate;white-space:nowrap}
+.y{color:#facc15}
+.ybg{background:#facc15;color:#111;padding:0 18px;border-radius:14px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+#wm{position:absolute;top:70px;left:0;right:0;text-align:center;font-family:'JetBrains Mono';font-weight:800;font-size:30px;letter-spacing:6px;color:rgba(255,255,255,.55);direction:ltr}
+#wm b{color:#facc15}
+#top{position:absolute;top:130px;left:60px;right:60px;height:200px;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:900;font-size:60px;line-height:1.3}
+#view{position:absolute;left:0;top:360px;width:1080px;height:1100px;overflow:hidden;background:#1d1d1f}
+#cam{position:absolute;left:0;top:0;transform-origin:0 0}
+#cam img{display:block;width:1280px;height:800px}
+#rec{position:absolute;top:378px;right:24px;display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.65);padding:6px 16px;border-radius:999px;font-family:'JetBrains Mono';font-weight:800;font-size:22px;direction:ltr}
+#rec i{width:14px;height:14px;border-radius:50%;background:#ef4444;display:block}
+#cap{position:absolute;left:60px;right:60px;top:1490px;height:220px;display:flex;align-items:flex-start;justify-content:center;text-align:center}
+#cap div{font-weight:900;font-size:58px;line-height:1.38}
+#full{position:absolute;inset:0;display:none;background:#0a0a0c}
+.ann{position:absolute;border:7px solid #facc15;border-radius:50%;box-shadow:0 0 0 3px rgba(0,0,0,.5)}
+.arrow{position:absolute;font-size:110px;line-height:1}
+.outro{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 70px}
+.outro h1{font-weight:900;font-size:84px;line-height:1.3}
+.outro .kw{margin-top:60px;background:#facc15;color:#111;font-weight:900;font-size:60px;padding:18px 50px;border-radius:24px}
+.outro .f{margin-top:50px;font-weight:800;font-size:40px;color:rgba(255,255,255,.7)}
+.outro .lg{font-family:'JetBrains Mono';font-weight:800;font-size:44px;letter-spacing:8px;margin-bottom:70px;direction:ltr;color:rgba(255,255,255,.8)}
+</style></head>
+<body>
+<div id="view"><div id="cam"><img id="scr"></div><div id="annos"></div></div>
+<div id="rec"><i></i>n8n · REAL</div>
+<div id="wm">IXEAM <b>AI LABS</b></div>
+<div id="top"></div>
+<div id="cap"></div>
+<div id="full"></div>
+<script>
+const LATIN=/[A-Za-z0-9@#{][A-Za-z0-9@#_.\-+/'%{}:÷×=]*(?: [A-Za-z0-9@#{×+=÷/\-·→][A-Za-z0-9@#_.\-+/'%{}:÷×=·→]*)*/g;
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function lat(s){return esc(s.replace(/ـ /g,'ـ ')).replace(LATIN,m=>{const t=m.match(/[.:،]+$/);const c=t?m.slice(0,-t[0].length):m;return `<bdi>${c}</bdi>`+(t?t[0]:'')}).replace(/\n/g,'<br>')}
+function fmt(s){return String(s).split('^').map((y,j)=>j%2?`<span class="ybg">${lat(y)}</span>`:y.split('*').map((x,i)=>i%2?`<span class="y">${lat(x)}</span>`:lat(x)).join('')).join('')}
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const ioe=p=>p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;
+const back=p=>{const c=1.70158;return 1+(c+1)*Math.pow(p-1,3)+c*Math.pow(p-1,2)};
+let C=null; const VW=1080,VH=1100,SW=1280,SH=800;
+window.setup=c=>{C=c;window.DUR=c.intro+c.screen+c.outro;return window.DUR};
+function frameAt(ts){const F=C.frames;let lo=0,hi=F.length-1;if(ts<=F[0].t)return F[0].file;while(lo<hi){const m=(lo+hi+1)>>1;if(F[m].t<=ts)lo=m;else hi=m-1}return F[lo].file}
+// each key holds; the move into key i starts at its t and lasts d seconds
+function camAt(ts){const K=C.cam;let cur=K[0];for(let i=1;i<K.length;i++){const b=K[i];const d=b.d||0.7;if(ts<b.t)break;const p=ioe(clamp((ts-b.t)/d));cur={cx:cur.cx+(b.cx-cur.cx)*p,cy:cur.cy+(b.cy-cur.cy)*p,w:cur.w+(b.w-cur.w)*p}}return cur}
+function applyCam(k){const s=VW/k.w;const h=VH/s;let x=k.cx-k.w/2,y=k.cy-h/2;
+  if(k.w<=SW)x=clamp(x,0,SW-k.w);else x=(SW-k.w)/2;
+  if(h<=SH)y=clamp(y,0,SH-h);else y=(SH-h)/2;
+  document.getElementById('cam').style.transform=`scale(${s}) translate(${-x}px,${-y}px)`;}
+function setCap(list,t){const c=list.find(c=>t>=c[0]&&t<c[1]);const el=document.getElementById('cap');
+  if(!c){el.innerHTML='';el.dataset.k='';return}
+  if(el.dataset.k!==String(c[0])){el.dataset.k=String(c[0]);el.innerHTML=`<div>${fmt(c[2])}</div>`}
+  const p=clamp((t-c[0])/0.18);el.firstChild.style.transform=`scale(${0.92+0.08*back(p)})`;el.firstChild.style.opacity=clamp(p*2)}
+window.render=async T=>{
+  const full=document.getElementById('full'), top=document.getElementById('top');
+  let file;
+  if(T<C.intro){ // cover / intro: still frame + hook + annotation
+    const lt=T; file=frameAt(C.frames[0].t+C.introFrame);
+    applyCam(C.introCam);
+    top.innerHTML=`<div style="font-size:${C.hookSize||82}px">${fmt(C.hook)}</div>`;
+    document.getElementById('annos').innerHTML=C.introAnno||'';
+    setCap([[0,99,C.introCap||'']],1);
+    full.style.display='none';
+  } else if(T<C.intro+C.screen){
+    const lt=T-C.intro; file=frameAt(C.frames[0].t+lt);
+    applyCam(camAt(lt)); top.innerHTML=`<div>${fmt(C.title)}</div>`; document.getElementById('annos').innerHTML='';
+    setCap(C.caps,lt); full.style.display='none';
+  } else {
+    const lt=T-C.intro-C.screen; full.style.display='block';
+    if(!full.dataset.on){full.dataset.on=1;full.innerHTML=`<div class="outro"><div class="lg">IXEAM AI LABS</div><h1>${fmt(C.outroQ)}</h1><div class="kw">${fmt(C.outroKw)}</div><div class="f">تابع IXEAM باش تتعلم أكثر</div></div>`}
+    const o=full.firstChild;[...o.children].forEach((e,i)=>{const p=clamp((lt-0.1-i*0.25)/0.35);e.style.opacity=p;e.style.transform=`translateY(${(1-ioe(p))*40}px)`});
+  }
+  if(file){const img=document.getElementById('scr');const src=C.base+file;if(img.getAttribute('src')!==src){img.src=src;await img.decode().catch(()=>{})}}
+  return 0;
+};
+</script></body></html>
