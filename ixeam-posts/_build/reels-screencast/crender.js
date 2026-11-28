@@ -9,7 +9,7 @@ const cfg = require('./configs.js')[id](recDir); cfg.base = 'file://' + path.res
   const I = cfg.intro, S = cfg.screen;
   const cues = [{ t: 0.05, type: 'impact' }, { t: I, type: 'whoosh' }, { t: I + S, type: 'whoosh' }, { t: I + S + 0.15, type: 'impact' }, { t: I + cfg.chime, type: 'chime' },
     ...cfg.clicks.map(t => ({ t: I + t, type: 'click' })), ...cfg.keys.map(t => ({ t: I + t, type: 'key' })), ...cfg.caps.map(c => ({ t: I + c[0], type: 'pop' }))].filter(c => c.t < dur).sort((a, b) => a.t - b.t);
-  fs.writeFileSync(path.join(OUT, 'cues.json'), JSON.stringify({ dur, cues }));
+  fs.writeFileSync(path.join(OUT, 'cues.json'), JSON.stringify({ dur, intro: I, outroAt: I + S, cues }));
   if (mode === 'sheet') {
     const ts = [1.2, ...cfg.caps.map(c => I + (c[0] + Math.min(c[1], S)) / 2), I + S + 2.5]; const files = [];
     for (const t of ts) { await p.evaluate(t => window.render(t), t); const f = path.join(OUT, `s-${t.toFixed(2)}.jpg`); await p.screenshot({ path: f, type: 'jpeg', quality: 80 }); files.push(f); }
