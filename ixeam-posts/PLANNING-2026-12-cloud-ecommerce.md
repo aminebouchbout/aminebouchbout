@@ -116,13 +116,14 @@ Planning : https://app.metricool.com/planner/calendar?blogId=8143049
 ## Reels « Claude × Store » (ajoutés le 28/11) — remplacent les carrousels de ces jours
 
 Tous programmés dans Metricool à **16:30 (Africa/Algiers)**, type Reel, avec couverture (`cover.jpg` = 1re image de la vidéo).
+Style (refait le 28/11) : **écran réel** — enregistrements de vrais workflows n8n, curseur, zooms, gros sous-titres. Sources : `_build/reels-screencast/`.
 
 | Date | Dossier | Sujet | Mot-clé DM |
 |---|---|---|---|
 | Dim 29/11 | `2026-11-29-reel-claude-store` | Relier Claude au store : MCP, n8n, API + workflow réel | CLAUDE |
 | Mar 01/12 | `2026-12-01-reel-claude-support` | Claude répond aux clients 24/24 (agent + Shopify) | SUPPORT |
 | Jeu 03/12 | `2026-12-03-reel-claude-approval` | Human in the loop : remboursement validé sur Telegram | HUMAN |
-| Sam 05/12 | `2026-12-05-reel-claude-hacks` | 3 hacks Claude : Projects, Screenshot audit, Artifacts | HACKS |
+| Sam 05/12 | `2026-12-05-reel-claude-hacks` | 3 hacks Claude dans n8n : $fromAI, Memory par client, Pin data | HACKS |
 
 Les réponses DM (CLAUDE, SUPPORT, HUMAN, HACKS) et un texte de voix-off sont dans chaque `caption.md`.
 
