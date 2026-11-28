@@ -1,7 +1,7 @@
 # 2026-12-05-reel-claude-hacks
 
 Publication : 2026-12-05 (heure d'Algérie) — série Reels « Claude × Store », mode sombre
-Format : Reel 38 s, 1080×1920 — `reel.mp4` (avec musique et effets sonores), couverture `cover.jpg`
+Format : Reel 39 s, 1080×1920 — `reel.mp4` (avec musique et effets sonores), couverture `cover.jpg`
 
 ## Caption (copier-coller)
 
