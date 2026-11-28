@@ -1,7 +1,7 @@
 # 2026-12-03-reel-claude-approval
 
 Publication : 2026-12-03 (heure d'Algérie) — série Reels « Claude × Store », mode sombre
-Format : Reel 37 s, 1080×1920 — `reel.mp4` (avec musique et effets sonores), couverture `cover.jpg`
+Format : Reel 35 s, 1080×1920, style écran réel (screencast n8n) — `reel.mp4` (musique, clics), couverture `cover.jpg`
 
 ## Caption (copier-coller)
 

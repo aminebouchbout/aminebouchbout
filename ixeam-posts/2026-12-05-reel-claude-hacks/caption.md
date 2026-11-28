@@ -1,25 +1,25 @@
 # 2026-12-05-reel-claude-hacks
 
-Publication : 2026-12-05 (heure d'Algérie) — série Reels « Claude × Store », mode sombre
-Format : Reel 39 s, 1080×1920 — `reel.mp4` (avec musique et effets sonores), couverture `cover.jpg`
+Publication : 2026-12-05 à 16:30 (heure d'Algérie) — série Reels « Claude × Store »
+Format : Reel ~29 s, 1080×1920, style écran réel (screencast n8n) — `reel.mp4` (musique, clics), couverture `cover.jpg`
 
 ## Caption (copier-coller)
 
 ```
-3 Hacks في Claude لازم كل تاجر يعرفهم ⚡
+3 Hacks باش Claude يخدم خير في n8n ⚡
 
-▫️ Projects: حط الكتالوج، الـ Brand voice والـ Policy مرة وحدة، و Claude يستعملهم في كل Chat داخل الـ Project.
-▫️ Screenshot: ابعث صورة صفحة المنتج واطلب Audit: الـ Hook، الصور، الثقة، والـ CTA.
-▫️ Artifacts: قولو «صنعلي حاسبة الربح للـ COD» ويصنعهالك قدامك، تبدّل الأرقام وتشوف الربح بعد الرجوع والـ Ads.
-▫️ ديما راجع: Claude يقترح، وانت تقرر.
+▫️ $fromAI: بلاصة ما تكتب رقم الطلبية بيدك، Claude يعمّر الـ Parameter تاع الـ Tool وحدو من الميساج.
+▫️ Memory بـ sender_id: كل كليان عندو ذاكرة تاعو، والمحادثات ما يتخلطوش.
+▫️ Pin data: تثبّت جواب تجريبي في الـ Node وتجرّب الـ Workflow بلا ما تخلص Tokens وبلا كليان حقيقي.
+▫️ كلش في Workflow حقيقي: AI Agent + Claude + Shopify.
 
 📌 سجّل الـ Reel باش ترجعلو
-💬 اكتب HACKS في الكومنتار ونبعثلك الـ Prompts تاع الـ 3 في الـ DM
-🔁 بارطاجيه مع صاحبك اللي عندو Store
+💬 اكتب HACKS في الكومنتار ونبعثلك الـ Expressions الـ 3 في الـ DM
+🔁 بارطاجيه مع صاحبك اللي يخدم بـ n8n
 
 تابع IXEAM AI Labs — كل أسبوع نشرحو AI و Automation بالدارجة
 
-#Claude #PromptEngineering #AITools #Productivity #Artifacts #AI #ChatGPT #Automation #ذكاء_اصطناعي #ecommerce #تجارة_إلكترونية #الجزائر #dz #algerie #ecommercedz
+#n8n #Claude #AIAgent #NoCode #Automation #Shopify #AI #Workflow #ذكاء_اصطناعي #ecommerce #تجارة_إلكترونية #الجزائر #dz #algerie #ecommercedz
 ```
 
 ## Premier commentaire à épingler
@@ -33,30 +33,32 @@ Format : Reel 39 s, 1080×1920 — `reel.mp4` (avec musique et effets sonores), 
 Partage le Reel en story avec un sticker Sondage :
 
 - Question : شكون الـ Hack اللي تجربو؟
-- Option 1 : Projects 📁
-- Option 2 : Artifacts ⚡
+- Option 1 : $fromAI ✨
+- Option 2 : Pin data 📌
 
-## Réponse DM au mot-clé
+## Réponse DM au mot-clé HACKS
 
 ```
-مرحبا 👋 هاهم الـ Prompts:
+مرحبا 👋 هاهم الـ 3 Hacks:
 
-1) Projects — في الـ Instructions:
-«راك المساعد تاع [الـ Store]. جاوب بالدارجة بالـ Ton تاع الـ Brand. استعمل غير المعلومات اللي في الملفات (الكتالوج، الـ Policy). ما تخترعش سومة ولا مواصفات.»
+1) $fromAI — في الـ Parameter تاع الـ Tool (مثال: Order ID):
+{{ $fromAI('order_id', 'The order number') }}
+Claude يعمّرو وحدو من الميساج تاع الكليان.
 
-2) Audit — مع الـ Screenshot:
-«دير Audit لصفحة المنتج هاذي كأنك خبير Conversion: الـ Hook في أول شاشة، الصور، عناصر الثقة (آراء، ضمان، توصيل)، والـ CTA. اعطيني 5 تحسينات مرتبة من الأهم.»
+2) Memory — في Simple Memory: Session ID = Define below، والـ Key:
+{{ $json.body.sender_id }}
+هكذا كل كليان عندو ذاكرة تاعو.
 
-3) Artifacts:
-«صنعلي حاسبة ربح للـ COD: سومة البيع، سومة الشرا، التوصيل، تكلفة الرجوع، الـ Ads لكل طلبية، ونسبة التوصيل. ورّيني الربح المتوقع لكل طلبية والـ Break-even.»
+3) Pin data — في الـ Output تاع أي Node، اضغط على 📌 Pin. التجارب الجاية تستعمل الداتا المثبتة بلا ما تعيّط للـ API.
+ما تنساش تنحّي الـ Pin قبل ما تحط الـ Workflow Active.
 ```
 
 ## Voix-off (optionnel, à coller dans ElevenLabs)
 
 ```
-ثلاث hacks في كلود لازم كل تاجر يعرفهم.
-الأول: projects. حط الكتالوج والـ brand voice مرة وحدة، وكلود يستعملهم في كل شات داخل الـ project.
-الثاني: ابعث screenshot تاع صفحة المنتج واطلب audit: الـ hook، الصور، الثقة، والـ CTA.
-الثالث: artifacts. قولو: صنعلي حاسبة الربح، ويصنعهالك قدامك. تبدل الأرقام وتشوف الربح بعد الرجوع والـ ads.
-شكون فيهم تجربو الأول؟ اكتب HACKS في الكومنتار ونبعثلك الـ prompts.
+ثلاث hacks باش كلود يخدم خير في n8n.
+الأول: fromAI. بلاصة ما تكتب رقم الطلبية بيدك، كلود يعمر الـ parameter وحدو من الميساج.
+الثاني: الـ memory. حط الـ key هو sender id تاع الكليان، هكذا كل كليان عندو ذاكرة تاعو.
+الثالث: pin data. تثبت جواب تجريبي في الـ node، وتجرب الـ workflow بلا ما تخلص tokens.
+شكون فيهم تجربو الأول؟ اكتب HACKS في الكومنتار.
 ```

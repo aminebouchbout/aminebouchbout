@@ -33,7 +33,7 @@ bdi{unicode-bidi:isolate;white-space:nowrap}
 <div id="cap"></div>
 <div id="full"></div>
 <script>
-const LATIN=/[A-Za-z0-9@#{][A-Za-z0-9@#_.\-+/'%{}:÷×=]*(?: [A-Za-z0-9@#{×+=÷/\-·→][A-Za-z0-9@#_.\-+/'%{}:÷×=·→]*)*/g;
+const LATIN=/[A-Za-z0-9@#{$][A-Za-z0-9@#_.\-+/'%{}:÷×=$]*(?: [A-Za-z0-9@#{×+=÷/\-·→][A-Za-z0-9@#_.\-+/'%{}:÷×=·→]*)*/g;
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 function lat(s){return esc(s.replace(/ـ /g,'ـ ')).replace(LATIN,m=>{const t=m.match(/[.:،]+$/);const c=t?m.slice(0,-t[0].length):m;return `<bdi>${c}</bdi>`+(t?t[0]:'')}).replace(/\n/g,'<br>')}
 function fmt(s){return String(s).split('^').map((y,j)=>j%2?`<span class="ybg">${lat(y)}</span>`:y.split('*').map((x,i)=>i%2?`<span class="y">${lat(x)}</span>`:lat(x)).join('')).join('')}
@@ -59,7 +59,7 @@ window.render=async T=>{
   if(T<C.intro){ // cover / intro: still frame + hook + annotation
     const lt=T; file=frameAt(C.frames[0].t+C.introFrame);
     applyCam(C.introCam);
-    top.innerHTML=`<div style="font-size:${C.hookSize||82}px">${fmt(C.hook)}</div>`;
+    top.innerHTML=`<div style="font-size:${C.hookSize||82}px;line-height:1.5">${fmt(C.hook)}</div>`;
     document.getElementById('annos').innerHTML=C.introAnno||'';
     setCap([[0,99,C.introCap||'']],1);
     full.style.display='none';
