@@ -112,3 +112,27 @@ Schedule (02:00) → Shopify: Get all products + Get all orders → Convert to F
 ✅ Semaine 1 (1 → 7 décembre) programmée dans Metricool sur Instagram @ixeam_01 : publication automatique à 16:30 (Africa/Algiers), avec caption et premier commentaire.
 Planning : https://app.metricool.com/planner/calendar?blogId=8143049
 À faire à la main : la story (`story.jpg` + sondage du `caption.md`) et les réponses DM aux mots-clés.
+
+## Reels « Claude × Store » (ajoutés le 28/11) — remplacent les carrousels de ces jours
+
+Tous programmés dans Metricool à **16:30 (Africa/Algiers)**, type Reel, avec couverture (`cover.jpg` = 1re image de la vidéo).
+
+| Date | Dossier | Sujet | Mot-clé DM |
+|---|---|---|---|
+| Dim 29/11 | `2026-11-29-reel-claude-store` | Relier Claude au store : MCP, n8n, API + workflow réel | CLAUDE |
+| Mar 01/12 | `2026-12-01-reel-claude-support` | Claude répond aux clients 24/24 (agent + Shopify) | SUPPORT |
+| Jeu 03/12 | `2026-12-03-reel-claude-approval` | Human in the loop : remboursement validé sur Telegram | HUMAN |
+| Sam 05/12 | `2026-12-05-reel-claude-hacks` | 3 hacks Claude : Projects, Screenshot audit, Artifacts | HACKS |
+
+Les réponses DM (CLAUDE, SUPPORT, HUMAN, HACKS) et un texte de voix-off sont dans chaque `caption.md`.
+
+### Carrousels déplacés (même heure, 16:30)
+
+| Ancienne date | Nouvelle date | Dossier |
+|---|---|---|
+| 29/11 | Mar 08/12 | `2026-11-29-myths-ai-ecommerce` |
+| 01/12 | Mer 09/12 | `2026-12-01-cloud-cest-quoi` (ligne « هاد السيمانة… تابع السلسلة » retirée de la légende) |
+| 03/12 | Jeu 10/12 | `2026-12-03-sheets-confirmation` |
+| 05/12 | Ven 11/12 | `2026-12-05-securite-cloud` |
+
+Le planning tourne maintenant sans trou jusqu'au **11 décembre**.
