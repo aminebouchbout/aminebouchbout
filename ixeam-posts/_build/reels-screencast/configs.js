@@ -8,8 +8,8 @@ const tag = (x, y, t) => `<div style="position:absolute;left:${x}px;top:${y}px;t
 module.exports = {
   r1: dir => { const { M, frames, clicks, keys } = load(dir); const end = M.end;
     return { frames, clicks, keys, M, intro: 2.4, screen: end, outro: 3.5,
-      hook: '^Claude^ يسيّر\nالـ Store تاعك؟', hookSize: 84, introFrame: 1.0,
-      introCam: { cx: 820, cy: 440, w: 760 }, introAnno: ring(290, 686, 230) + ring(790, 686, 230) + tag(290, 836, 'المخ') + tag(790, 836, 'اليدين'),
+      hook: '^Claude^ يسيّر\nالـ Store تاعك؟', hookSize: 64, introFrame: 1.0,
+      introCam: { cx: 820, cy: 440, w: 760 }, wfName: 'Ask your store (MCP)', introMarks: [{ x: 644, y: 536, label: 'المخ' }, { x: 996, y: 536, label: 'اليدين' }],
       introCap: 'Workflow *حقيقي* — شوف كيفاش',
       title: 'Claude × Store — Workflow حقيقي',
       cam: [
@@ -41,8 +41,8 @@ module.exports = {
 };
 module.exports.r2 = dir => { const { M, frames, clicks, keys } = load(dir); const end = M.end;
   return { frames, clicks, keys, M, intro: 2.4, screen: end, outro: 3.5,
-    hook: '^Claude^ يجاوب\nكليانك 24/24', hookSize: 84, introFrame: 1.0,
-    introCam: { cx: 700, cy: 420, w: 700 }, introAnno: ring(315, 669, 230) + ring(774, 669, 230) + tag(315, 816, 'Claude') + tag(774, 816, 'Shopify'),
+    hook: '^Claude^ يجاوب\nكليانك 24/24', hookSize: 64, introFrame: 1.0,
+    introCam: { cx: 700, cy: 420, w: 700 }, wfName: 'AI Agent — Store support', introMarks: [{ x: 571, y: 550, label: 'Claude' }, { x: 892, y: 552, label: 'Shopify' }],
     introCap: 'Workflow *حقيقي* — شوف كيفاش',
     title: 'Claude يجاوب الكليان — n8n',
     cam: [
@@ -75,8 +75,8 @@ module.exports.r2 = dir => { const { M, frames, clicks, keys } = load(dir); cons
     outroQ: 'تحب Agent يجاوب\nكليانك 24/24؟', outroKw: 'اكتب SUPPORT في الكومنتار' }; };
 module.exports.r3 = dir => { const { M, frames, clicks, keys } = load(dir); const end = M.end;
   return { frames, clicks, keys, M, intro: 2.4, screen: end, outro: 3.5,
-    hook: 'الـ AI ما يدير والو\nبلا ^موافقتك^', hookSize: 76, introFrame: 1.0,
-    introCam: { cx: 740, cy: 420, w: 760 }, introAnno: ring(207, 718, 210) + ring(547, 480, 210) + tag(207, 855, 'Claude') + tag(547, 618, 'موافقتك'),
+    hook: 'الـ AI ما يدير والو\nبلا ^موافقتك^', hookSize: 64, introFrame: 1.0,
+    introCam: { cx: 740, cy: 420, w: 760 }, wfName: 'Refund with human approval', introMarks: [{ x: 506, y: 538, label: 'Claude' }, { x: 745, y: 371, label: 'موافقتك' }],
     introCap: 'Workflow *حقيقي* — شوف كيفاش',
     title: 'Human in the loop — n8n',
     cam: [
@@ -111,8 +111,8 @@ module.exports.r3 = dir => { const { M, frames, clicks, keys } = load(dir); cons
     outroQ: 'تحب Workflow\nبالموافقة تاعك؟', outroKw: 'اكتب HUMAN في الكومنتار' }; };
 module.exports.r4 = dir => { const { M, frames, clicks, keys } = load(dir); const end = M.end;
   return { frames, clicks, keys, M, intro: 2.4, screen: end, outro: 3.5,
-    hook: '^3 Hacks^\nClaude × n8n', hookSize: 72, introFrame: 1.0,
-    introCam: { cx: 740, cy: 420, w: 760 }, introAnno: ring(756, 737, 200) + ring(529, 737, 200) + ring(563, 362, 230) + tag(756, 860, '1') + tag(529, 860, '2') + tag(563, 500, '3'),
+    hook: '^3 Hacks^\nClaude × n8n', hookSize: 64, introFrame: 1.0,
+    introCam: { cx: 740, cy: 420, w: 760 }, wfName: 'AI Agent — Store support', introMarks: [{ x: 892, y: 552, label: '1' }, { x: 732, y: 552, label: '2' }, { x: 756, y: 288, label: '3', d: 130 }],
     introCap: '3 حوايج يبدلو الخدمة — *سجّل* الـ Reel',
     title: '3 Hacks — Claude في n8n',
     cam: [

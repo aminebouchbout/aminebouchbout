@@ -11,7 +11,7 @@ const CURSOR = () => {
     document.documentElement.appendChild(c);
     document.addEventListener('mousemove', e => { c.style.transform = `translate(${e.clientX - 3}px,${e.clientY - 2}px)` }, true);
     document.addEventListener('mousedown', e => { const r = document.createElement('div');
-      Object.assign(r.style, { position: 'fixed', left: e.clientX - 20 + 'px', top: e.clientY - 20 + 'px', width: '40px', height: '40px', borderRadius: '50%', border: '4px solid #facc15', zIndex: 2147483646, pointerEvents: 'none', transition: 'transform .5s ease-out, opacity .5s ease-out' });
+      Object.assign(r.style, { position: 'fixed', left: e.clientX - 20 + 'px', top: e.clientY - 20 + 'px', width: '40px', height: '40px', borderRadius: '50%', border: '4px solid #22d3ee', zIndex: 2147483646, pointerEvents: 'none', transition: 'transform .5s ease-out, opacity .5s ease-out' });
       document.documentElement.appendChild(r); requestAnimationFrame(() => requestAnimationFrame(() => { r.style.transform = 'scale(2.2)'; r.style.opacity = '0' })); setTimeout(() => r.remove(), 700) }, true);
     const st = document.createElement('style'); st.textContent = '[class*="chat-message"],[class*="chatMessage"],.chat-message-markdown{unicode-bidi:plaintext;text-align:start}'; document.head.appendChild(st);
   };
