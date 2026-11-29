@@ -1,9 +1,9 @@
 import { execSync } from 'node:child_process';
 import { TEST_DB } from './env';
 
-// Met le schéma de la base de test à jour avant la suite (les tests vident ensuite les tables).
+// Applique les migrations à la base de test (les tests vident ensuite les tables).
 export default function globalSetup() {
-  execSync('npx prisma db push --skip-generate', {
+  execSync('npx prisma migrate deploy', {
     stdio: 'ignore',
     env: { ...process.env, DATABASE_URL: TEST_DB },
   });

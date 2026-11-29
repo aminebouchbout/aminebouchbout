@@ -5,7 +5,6 @@ import { loadConfig } from '../common/config';
 import { verifyPassword, verifyTotp } from '../common/crypto';
 import { fail } from '../common/errors';
 import { PrismaService } from '../common/prisma.service';
-import { ProvidersService } from '../providers/providers.service';
 import { UsersService } from '../users/users.module';
 
 export type Scope = 'active' | 'deleted' | 'all';
@@ -35,7 +34,7 @@ export class AdminAuthService {
 
 /**
  * Tâches de maintenance : effacement définitif des éléments supprimés depuis plus
- * de SOFT_DELETE_RETENTION_DAYS jours (corbeille de 30 jours), et des codes OTP périmés.
+ * de SOFT_DELETE_RETENTION_DAYS jours (corbeille de 30 jours), et des sessions expirées.
  */
 @Injectable()
 export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
@@ -44,7 +43,6 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly providers: ProvidersService,
     private readonly users: UsersService,
   ) {}
 
@@ -78,7 +76,6 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
 
     const providers = await this.prisma.serviceProvider.findMany({ where: old, select: { id: true } });
     for (const p of providers) {
-      await this.providers.deleteDocuments(p.id);
       await this.prisma.$transaction([
         this.prisma.review.deleteMany({ where: { providerId: p.id } }),
         this.prisma.serviceProvider.delete({ where: { id: p.id } }),
@@ -92,9 +89,6 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
     });
     for (const u of users) await this.users.eraseAccount(u.id);
 
-    const otps = await this.prisma.otpCode.deleteMany({
-      where: { createdAt: { lt: new Date(now.getTime() - 24 * 3600 * 1000) } },
-    });
     const tokens = await this.prisma.refreshToken.deleteMany({ where: { expiresAt: { lt: now } } });
 
     const summary = {
@@ -102,7 +96,6 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
       shops: shopIds.length,
       providers: providers.length,
       users: users.length,
-      otpCodes: otps.count,
       refreshTokens: tokens.count,
     };
     this.logger.log(`Purge : ${JSON.stringify(summary)}`);

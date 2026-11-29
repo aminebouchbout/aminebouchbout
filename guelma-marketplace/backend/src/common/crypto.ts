@@ -1,18 +1,6 @@
-import {
-  createCipheriv,
-  createDecipheriv,
-  createHash,
-  createHmac,
-  randomBytes,
-  randomInt,
-  scryptSync,
-  timingSafeEqual,
-} from 'node:crypto';
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
 export const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
-
-export const hmac = (secret: string, value: string): string =>
-  createHmac('sha256', secret).update(value).digest('hex');
 
 export function safeEqualHex(a: string, b: string): boolean {
   const ba = Buffer.from(a, 'hex');
@@ -22,9 +10,7 @@ export function safeEqualHex(a: string, b: string): boolean {
 
 export const randomToken = (bytes = 32): string => randomBytes(bytes).toString('base64url');
 
-export const randomOtp = (): string => randomInt(0, 1_000_000).toString().padStart(6, '0');
-
-// Mots de passe admin : scrypt avec sel aléatoire.
+// Mots de passe (utilisateurs et admins) : scrypt avec sel aléatoire.
 const SCRYPT = { N: 16384, r: 8, p: 1 };
 
 export function hashPassword(password: string): string {
@@ -98,20 +84,4 @@ export function verifyTotp(secret: string, code: string, time = Date.now()): boo
     if (timingSafeEqual(Buffer.from(expected), Buffer.from(code))) ok = true;
   }
   return ok;
-}
-
-// --- Chiffrement des cartes d'identité : AES-256-GCM, format [iv(12) | tag(16) | données] ---
-export function encrypt(key: Buffer, plain: Buffer): Buffer {
-  const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', key, iv);
-  const data = Buffer.concat([cipher.update(plain), cipher.final()]);
-  return Buffer.concat([iv, cipher.getAuthTag(), data]);
-}
-
-export function decrypt(key: Buffer, payload: Buffer): Buffer {
-  const iv = payload.subarray(0, 12);
-  const tag = payload.subarray(12, 28);
-  const decipher = createDecipheriv('aes-256-gcm', key, iv);
-  decipher.setAuthTag(tag);
-  return Buffer.concat([decipher.update(payload.subarray(28)), decipher.final()]);
 }

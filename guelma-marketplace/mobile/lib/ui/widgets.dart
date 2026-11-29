@@ -65,7 +65,7 @@ Future<bool> ensureLoggedIn(BuildContext context) async {
     ),
   );
   if (go != true || !context.mounted) return false;
-  await context.push(const PhoneScreen());
+  await context.push(const LoginScreen());
   return app.loggedIn;
 }
 
@@ -182,10 +182,7 @@ class ProviderTile extends StatelessWidget {
           backgroundColor: brand.withValues(alpha: 0.12),
           child: Icon(iconFor(p.category?.icon), color: brand),
         ),
-        title: Row(children: [
-          Flexible(child: Text(p.businessName ?? p.fullName, overflow: TextOverflow.ellipsis)),
-          if (p.verified) const Padding(padding: EdgeInsetsDirectional.only(start: 4), child: Icon(Icons.verified, size: 18, color: brand)),
-        ]),
+        title: Text(p.businessName ?? p.fullName, overflow: TextOverflow.ellipsis),
         subtitle: Text(
           [
             p.commune?.name(context.lang) ?? '',

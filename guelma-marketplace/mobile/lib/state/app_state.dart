@@ -84,27 +84,31 @@ class AppState extends ChangeNotifier {
   }
 
   // ---------------- Connexion ----------------
-  Future<String?> requestOtp(String phone) async {
-    final res = await api.post('/v1/auth/otp/request', {'phone': phone}) as Map<String, dynamic>;
-    return res['devCode'] as String?; // présent seulement en développement
-  }
-
-  /// Renvoie un jeton d'inscription si le numéro n'a pas encore de compte.
-  Future<String?> verifyOtp(String phone, String code) async {
-    final res = await api.post('/v1/auth/otp/verify', {'phone': phone, 'code': code}) as Map<String, dynamic>;
-    if (res['status'] == 'REGISTRATION_REQUIRED') return res['registrationToken'] as String;
-    await _onLoggedIn(res);
-    return null;
-  }
-
-  Future<void> register(String token, String firstName, String lastName, String username) async {
+  Future<void> register({
+    required String firstName,
+    required String lastName,
+    required String phone,
+    required String address,
+    required String password,
+  }) async {
     final res = await api.post('/v1/auth/register', {
-      'registrationToken': token,
       'firstName': firstName,
       'lastName': lastName,
-      'username': username,
+      'phone': phone,
+      'address': address,
+      'password': password,
     }) as Map<String, dynamic>;
     await _onLoggedIn(res);
+  }
+
+  Future<void> login(String phone, String password) async {
+    final res = await api.post('/v1/auth/login', {'phone': phone, 'password': password}) as Map<String, dynamic>;
+    await _onLoggedIn(res);
+  }
+
+  Future<void> changePassword(String current, String next) async {
+    final res = await api.post('/v1/auth/password', {'currentPassword': current, 'newPassword': next}) as Map<String, dynamic>;
+    await api.tokens.save(res['accessToken'] as String, res['refreshToken'] as String);
   }
 
   Future<void> _onLoggedIn(Map<String, dynamic> res) async {

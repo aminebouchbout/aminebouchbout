@@ -9,7 +9,6 @@ import '../api/models.dart';
 import '../state/app_state.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
-import 'listing_screens.dart';
 
 class PickedImage {
   PickedImage(this.bytes, this.name);
@@ -517,13 +516,6 @@ class _ProviderFormScreenState extends State<ProviderFormScreen> {
     super.dispose();
   }
 
-  Category? get _category {
-    for (final c in _app.serviceCategories) {
-      if (c.id == _categoryId) return c;
-    }
-    return null;
-  }
-
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     final body = {
@@ -547,13 +539,10 @@ class _ProviderFormScreenState extends State<ProviderFormScreen> {
     }
     final api = _app.api;
     final res = widget.existing == null ? await api.post('/v1/providers', body) : await api.patch('/v1/providers/me', body);
-    final saved = ProviderProfile.fromJson(res as Map<String, dynamic>);
+    ProviderProfile.fromJson(res as Map<String, dynamic>);
     if (!mounted) return;
     context.toast(_app.t('common.saved'));
-    if (_category?.requiresIdentity == true && saved.verificationStatus != 'VERIFIED' && saved.verificationStatus != 'PENDING') {
-      await context.push(const IdentityUploadScreen());
-    }
-    if (mounted) Navigator.of(context).pop(true);
+    Navigator.of(context).pop(true);
   }
 
   @override
@@ -574,15 +563,6 @@ class _ProviderFormScreenState extends State<ProviderFormScreen> {
             onChanged: (v) => setState(() => _categoryId = v),
             validator: (v) => v == null ? app.t('common.required') : null,
           ),
-          if (_category?.requiresIdentity == true)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Row(children: [
-                const Icon(Icons.badge_outlined, color: accent),
-                const SizedBox(width: 8),
-                Expanded(child: Text(app.t('providerForm.identityNeeded'), style: const TextStyle(color: Colors.black87))),
-              ]),
-            ),
           const SizedBox(height: 12),
           Row(children: [
             Expanded(
@@ -669,95 +649,6 @@ class _ProviderFormScreenState extends State<ProviderFormScreen> {
           BusyButton(key: const Key('provider.save'), label: app.t('common.save'), onPressed: _save),
         ]),
       ),
-    );
-  }
-}
-
-/// Carte nationale d'identité (recto et verso) avec consentement explicite.
-class IdentityUploadScreen extends StatefulWidget {
-  const IdentityUploadScreen({super.key});
-
-  @override
-  State<IdentityUploadScreen> createState() => _IdentityUploadScreenState();
-}
-
-class _IdentityUploadScreenState extends State<IdentityUploadScreen> {
-  PickedImage? _front;
-  PickedImage? _back;
-  bool _consent = false;
-
-  Future<void> _pick(bool front) async {
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Wrap(children: [
-          ListTile(leading: const Icon(Icons.photo_camera), title: const Text('📷'), onTap: () => Navigator.pop(ctx, ImageSource.camera)),
-          ListTile(leading: const Icon(Icons.photo_library), title: const Text('🖼'), onTap: () => Navigator.pop(ctx, ImageSource.gallery)),
-        ]),
-      ),
-    );
-    if (source == null || !mounted) return;
-    final img = await pickImage(context, source: source);
-    if (img != null) setState(() => front ? _front = img : _back = img);
-  }
-
-  Future<void> _send() async {
-    await context.app.api.upload('/v1/providers/me/identity', [
-      UploadFile('front', _front!.bytes, _front!.name),
-      UploadFile('back', _back!.bytes, _back!.name),
-    ]);
-    if (!mounted) return;
-    context.toast(context.tr('identity.status.PENDING'));
-    Navigator.of(context).pop(true);
-  }
-
-  Widget _slot(String label, PickedImage? img, bool front) => Expanded(
-        child: InkWell(
-          onTap: () => _pick(front),
-          child: AspectRatio(
-            aspectRatio: 1.58, // format d'une carte
-            child: Container(
-              decoration: BoxDecoration(border: Border.all(color: brand), borderRadius: BorderRadius.circular(12)),
-              clipBehavior: Clip.antiAlias,
-              child: img != null
-                  ? Image.memory(img.bytes, fit: BoxFit.cover)
-                  : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      const Icon(Icons.badge_outlined, color: brand, size: 32),
-                      Text(label),
-                    ]),
-            ),
-          ),
-        ),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    final app = context.watch<AppState>();
-    return Scaffold(
-      appBar: AppBar(title: Text(app.t('identity.title'))),
-      body: ListView(padding: const EdgeInsets.all(20), children: [
-        Row(children: [
-          _slot(app.t('identity.front'), _front, true),
-          const SizedBox(width: 12),
-          _slot(app.t('identity.back'), _back, false),
-        ]),
-        const SizedBox(height: 16),
-        CheckboxListTile(
-          contentPadding: EdgeInsets.zero,
-          value: _consent,
-          onChanged: (v) => setState(() => _consent = v ?? false),
-          title: Text(app.t('identity.consent'), style: const TextStyle(fontSize: 14)),
-          controlAffinity: ListTileControlAffinity.leading,
-        ),
-        const SizedBox(height: 16),
-        BusyButton(
-          label: app.t('identity.send'),
-          icon: Icons.lock_outline,
-          onPressed: _consent && _front != null && _back != null ? _send : null,
-        ),
-        const SizedBox(height: 16),
-        const SafetyBanner(),
-      ]),
     );
   }
 }

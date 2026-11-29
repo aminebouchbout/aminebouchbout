@@ -1,7 +1,4 @@
-import { randomBytes } from 'node:crypto';
 import {
-  decrypt,
-  encrypt,
   generateTotpSecret,
   hashPassword,
   totp,
@@ -49,15 +46,5 @@ describe('Cryptographie', () => {
   it('respecte le vecteur de test RFC 6238', () => {
     // Secret ASCII "12345678901234567890" en base32, t = 59 s → 287082 (6 chiffres).
     expect(totp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 59_000)).toBe('287082');
-  });
-
-  it('chiffre et déchiffre, et détecte une modification', () => {
-    const key = randomBytes(32);
-    const data = Buffer.from('carte identité');
-    const enc = encrypt(key, data);
-    expect(enc.includes(data)).toBe(false);
-    expect(decrypt(key, enc).toString()).toBe('carte identité');
-    enc[enc.length - 1] ^= 1;
-    expect(() => decrypt(key, enc)).toThrow();
   });
 });

@@ -216,7 +216,6 @@ class _ProviderDetailScreenState extends State<ProviderDetailScreen> {
               const SizedBox(height: 4),
               Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 Badge2(app.t(available ? 'provider.available' : 'provider.busy'), color: available ? brand : Colors.grey),
-                if (p.verified) Badge2(app.t('provider.verified'), color: Colors.blue.shade700),
                 Stars(p.rating),
               ]),
             ]),

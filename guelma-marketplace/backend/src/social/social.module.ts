@@ -171,7 +171,7 @@ export class SocialService {
       id: r.id,
       rating: r.rating,
       comment: r.comment,
-      author: { username: r.reviewer.username, firstName: r.reviewer.firstName },
+      author: { firstName: r.reviewer.firstName, lastInitial: r.reviewer.lastName.slice(0, 1) },
       createdAt: r.createdAt,
     }));
   }
@@ -213,7 +213,11 @@ export class SocialService {
 
   async blocks(user: User) {
     const rows = await this.prisma.block.findMany({ where: { blockerId: user.id }, include: { blocked: true } });
-    return rows.map((b) => ({ userId: b.blockedId, username: b.blocked.username, since: b.createdAt }));
+    return rows.map((b) => ({
+      userId: b.blockedId,
+      name: `${b.blocked.firstName} ${b.blocked.lastName.slice(0, 1)}.`,
+      since: b.createdAt,
+    }));
   }
 
   /** Bloquer le propriétaire d'une boutique ou d'un profil sans connaître son identifiant. */

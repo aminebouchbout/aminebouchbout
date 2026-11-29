@@ -1,42 +1,50 @@
 import { IsString, Length, Matches } from 'class-validator';
 
 export const NAME_PATTERN = /^\p{L}[\p{L}\s'’-]{0,49}$/u;
-export const USERNAME_PATTERN = /^[a-z0-9_.]{3,30}$/;
-
-export class RequestOtpDto {
-  @IsString()
-  @Length(9, 20)
-  phone: string;
-}
-
-export class VerifyOtpDto {
-  @IsString()
-  @Length(9, 20)
-  phone: string;
-
-  @Matches(/^\d{6}$/, { message: 'Le code contient 6 chiffres' })
-  code: string;
-}
+export const PASSWORD_MIN = 8;
 
 export class RegisterDto {
-  @IsString()
-  @Length(10, 2000)
-  registrationToken: string;
-
   @Matches(NAME_PATTERN, { message: 'Prénom invalide' })
   firstName: string;
 
   @Matches(NAME_PATTERN, { message: 'Nom invalide' })
   lastName: string;
 
-  @Matches(USERNAME_PATTERN, {
-    message: "Nom d'utilisateur : 3 à 30 caractères, minuscules, chiffres, point ou tiret bas",
-  })
-  username: string;
+  @IsString()
+  @Length(9, 20)
+  phone: string;
+
+  @IsString()
+  @Length(3, 200)
+  address: string;
+
+  @IsString()
+  @Length(PASSWORD_MIN, 128, { message: `Mot de passe : ${PASSWORD_MIN} caractères minimum` })
+  password: string;
+}
+
+export class LoginDto {
+  @IsString()
+  @Length(9, 20)
+  phone: string;
+
+  @IsString()
+  @Length(1, 128)
+  password: string;
 }
 
 export class RefreshDto {
   @IsString()
   @Length(20, 200)
   refreshToken: string;
+}
+
+export class ChangePasswordDto {
+  @IsString()
+  @Length(1, 128)
+  currentPassword: string;
+
+  @IsString()
+  @Length(PASSWORD_MIN, 128, { message: `Mot de passe : ${PASSWORD_MIN} caractères minimum` })
+  newPassword: string;
 }

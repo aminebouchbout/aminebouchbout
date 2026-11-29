@@ -24,7 +24,6 @@ export const presentCategory = (c: Category | null | undefined) =>
         nameFr: c.nameFr,
         nameAr: c.nameAr,
         icon: c.icon,
-        requiresIdentity: c.requiresIdentity,
       }
     : null;
 
@@ -35,7 +34,7 @@ export const presentMe = (u: User) => ({
   whatsapp: u.whatsapp,
   firstName: u.firstName,
   lastName: u.lastName,
-  username: u.username,
+  address: u.address,
   photoUrl: u.photoUrl,
   communeId: u.communeId,
   createdAt: u.createdAt,
@@ -123,7 +122,6 @@ export const presentProvider = (p: ProviderWithRelations, extra: { rating?: Rati
   availability: p.availability,
   yearsExperience: p.yearsExperience,
   attributes: p.attributes,
-  verified: p.verificationStatus === 'VERIFIED',
   images: (p.images ?? [])
     .slice()
     .sort((a, b) => a.position - b.position)
@@ -137,7 +135,5 @@ export const presentOwnProvider = (p: ProviderWithRelations) => ({
   phone: p.phone,
   whatsapp: p.whatsapp,
   address: p.address,
-  verificationStatus: p.verificationStatus,
-  rejectReason: p.rejectReason,
   status: p.status,
 });

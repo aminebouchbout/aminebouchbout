@@ -62,13 +62,6 @@ enum Availability {
   BUSY
 }
 
-enum VerificationStatus {
-  NONE
-  PENDING
-  VERIFIED
-  REJECTED
-}
-
 enum ContactChannel {
   CALL
   WHATSAPP
@@ -94,20 +87,23 @@ enum AdminRole {
 }
 
 model User {
-  id            String     @id @default(uuid()) @db.Uuid
-  phone         String     @unique
-  whatsapp      String?
-  firstName     String
-  lastName      String
-  username      String     @unique
-  photoUrl      String?
-  communeId     Int?
-  commune       Commune?   @relation(fields: [communeId], references: [id])
-  phoneVerified Boolean    @default(true)
-  status        UserStatus @default(ACTIVE)
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
-  deletedAt     DateTime?
+  id           String     @id @default(uuid()) @db.Uuid
+  phone        String     @unique
+  whatsapp     String?
+  firstName    String
+  lastName     String
+  address      String
+  // Mot de passe haché (scrypt). Après 5 échecs, le compte est bloqué 15 minutes.
+  passwordHash String
+  failedLogins Int        @default(0)
+  lockedUntil  DateTime?
+  photoUrl     String?
+  communeId    Int?
+  commune      Commune?   @relation(fields: [communeId], references: [id])
+  status       UserStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  deletedAt    DateTime?
 
   refreshTokens RefreshToken[]
   shops         Shop[]
@@ -119,18 +115,6 @@ model User {
   reports       Report[]
   blocking      Block[]          @relation("blocker")
   blockedBy     Block[]          @relation("blocked")
-}
-
-model OtpCode {
-  id         String    @id @default(uuid()) @db.Uuid
-  phone      String
-  codeHash   String
-  attempts   Int       @default(0)
-  expiresAt  DateTime
-  consumedAt DateTime?
-  createdAt  DateTime  @default(now())
-
-  @@index([phone, createdAt])
 }
 
 model RefreshToken {
@@ -159,19 +143,17 @@ model Commune {
 }
 
 model Category {
-  id               Int          @id @default(autoincrement())
-  parentId         Int?
-  parent           Category?    @relation("tree", fields: [parentId], references: [id])
-  children         Category[]   @relation("tree")
-  kind             CategoryKind
-  slug             String       @unique
-  nameFr           String
-  nameAr           String
-  icon             String?
-  position         Int          @default(0)
-  active           Boolean      @default(true)
-  // Vrai pour le transport de marchandises : carte d'identité obligatoire.
-  requiresIdentity Boolean      @default(false)
+  id       Int          @id @default(autoincrement())
+  parentId Int?
+  parent   Category?    @relation("tree", fields: [parentId], references: [id])
+  children Category[]   @relation("tree")
+  kind     CategoryKind
+  slug     String       @unique
+  nameFr   String
+  nameAr   String
+  icon     String?
+  position Int          @default(0)
+  active   Boolean      @default(true)
 
   shops     Shop[]
   listings  Listing[]
@@ -248,38 +230,35 @@ model ListingImage {
 }
 
 model ServiceProvider {
-  id                 String             @id @default(uuid()) @db.Uuid
-  userId             String             @unique @db.Uuid
-  user               User               @relation(fields: [userId], references: [id])
-  categoryId         Int
-  category           Category           @relation(fields: [categoryId], references: [id])
-  firstName          String
-  lastName           String
-  businessName       String?
-  phone              String
-  whatsapp           String?
-  address            String?
-  communeId          Int
-  commune            Commune            @relation(fields: [communeId], references: [id])
-  description        String
-  priceMode          ServicePriceMode   @default(QUOTE)
-  price              Int?
-  availability       Availability       @default(AVAILABLE)
-  yearsExperience    Int?
-  attributes         Json               @default("{}")
-  verificationStatus VerificationStatus @default(NONE)
-  rejectReason       String?
-  status             RecordStatus       @default(ACTIVE)
-  moderation         Moderation         @default(VISIBLE)
-  createdAt          DateTime           @default(now())
-  updatedAt          DateTime           @updatedAt
-  deletedAt          DateTime?
+  id              String           @id @default(uuid()) @db.Uuid
+  userId          String           @unique @db.Uuid
+  user            User             @relation(fields: [userId], references: [id])
+  categoryId      Int
+  category        Category         @relation(fields: [categoryId], references: [id])
+  firstName       String
+  lastName        String
+  businessName    String?
+  phone           String
+  whatsapp        String?
+  address         String?
+  communeId       Int
+  commune         Commune          @relation(fields: [communeId], references: [id])
+  description     String
+  priceMode       ServicePriceMode @default(QUOTE)
+  price           Int?
+  availability    Availability     @default(AVAILABLE)
+  yearsExperience Int?
+  attributes      Json             @default("{}")
+  status          RecordStatus     @default(ACTIVE)
+  moderation      Moderation       @default(VISIBLE)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  deletedAt       DateTime?
 
-  communes  ProviderCommune[]
-  images    ProviderImage[]
-  documents IdentityDocument[]
-  reviews   Review[]
-  contacts  ContactEvent[]
+  communes ProviderCommune[]
+  images   ProviderImage[]
+  reviews  Review[]
+  contacts ContactEvent[]
 
   @@index([categoryId, availability])
 }
@@ -299,23 +278,6 @@ model ProviderImage {
   provider   ServiceProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
   url        String
   position   Int             @default(0)
-}
-
-// Carte nationale d'identité : fichier chiffré (AES-256-GCM) dans un stockage privé.
-model IdentityDocument {
-  id           String             @id @default(uuid()) @db.Uuid
-  providerId   String             @db.Uuid
-  provider     ServiceProvider    @relation(fields: [providerId], references: [id], onDelete: Cascade)
-  side         String // "front" | "back"
-  fileKey      String             @unique
-  mime         String
-  status       VerificationStatus @default(PENDING)
-  rejectReason String?
-  reviewedById String?            @db.Uuid
-  reviewedAt   DateTime?
-  uploadedAt   DateTime           @default(now())
-
-  @@index([providerId])
 }
 
 model Favorite {

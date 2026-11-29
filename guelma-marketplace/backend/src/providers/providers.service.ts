@@ -16,17 +16,13 @@ export const include = {
   images: true,
 } as const;
 
-/**
- * Prestataire visible : actif, non masqué, compte actif, et pour les métiers qui
- * l'exigent (transport de marchandises) carte d'identité validée par l'admin.
- */
+/** Prestataire visible : actif, non masqué par l'admin, et compte actif. */
 export function visibleProviderWhere(): Prisma.ServiceProviderWhereInput {
   return {
     deletedAt: null,
     status: 'ACTIVE',
     moderation: 'VISIBLE',
     user: { deletedAt: null, status: 'ACTIVE' },
-    OR: [{ category: { requiresIdentity: false } }, { verificationStatus: 'VERIFIED' }],
   };
 }
 
@@ -71,7 +67,6 @@ export class ProvidersService {
     if (existing && !existing.deletedAt) {
       fail(HttpStatus.CONFLICT, 'PROVIDER_EXISTS', 'Vous avez déjà un profil de prestataire');
     }
-    if (existing) await this.deleteDocuments(existing.id);
     return this.createFor(user, dto, existing);
   }
 
@@ -100,7 +95,6 @@ export class ProvidersService {
       if (existing) {
         await tx.providerCommune.deleteMany({ where: { providerId: existing.id } });
         await tx.providerImage.deleteMany({ where: { providerId: existing.id } });
-        await tx.identityDocument.deleteMany({ where: { providerId: existing.id } });
       }
       const base = existing
         ? await tx.serviceProvider.update({
@@ -110,8 +104,6 @@ export class ProvidersService {
               deletedAt: null,
               status: 'ACTIVE',
               moderation: 'VISIBLE',
-              verificationStatus: 'NONE',
-              rejectReason: null,
               availability: 'AVAILABLE',
             },
           })
@@ -163,11 +155,6 @@ export class ProvidersService {
       yearsExperience: dto.yearsExperience,
       attributes: dto.attributes as Prisma.InputJsonValue | undefined,
     };
-    // Changer de métier vers un métier qui exige la carte : la vérification repart de zéro.
-    if (dto.categoryId !== undefined && dto.categoryId !== current.categoryId) {
-      const cat = await this.prisma.category.findUniqueOrThrow({ where: { id: dto.categoryId } });
-      if (cat.requiresIdentity && current.verificationStatus !== 'VERIFIED') data.verificationStatus = 'NONE';
-    }
     const provider = await this.prisma.$transaction(async (tx) => {
       if (dto.servedCommuneIds) {
         const communes = [...new Set([dto.communeId ?? current.communeId, ...dto.servedCommuneIds])];
@@ -199,43 +186,8 @@ export class ProvidersService {
 
   async remove(user: User) {
     const current = await this.ownOrFail(user);
-    await this.deleteDocuments(current.id);
     await this.prisma.serviceProvider.update({ where: { id: current.id }, data: { deletedAt: new Date() } });
     return { ok: true };
-  }
-
-  /** Envoi de la carte d'identité (recto et verso). Remplace un envoi précédent. */
-  async uploadIdentity(user: User, files: { front?: Buffer; back?: Buffer }) {
-    const provider = await this.ownOrFail(user);
-    if (!files.front || !files.back) {
-      fail(HttpStatus.BAD_REQUEST, 'DOCUMENT_REQUIRED', 'Envoyez le recto et le verso de la carte');
-    }
-    if (provider.verificationStatus === 'VERIFIED') {
-      fail(HttpStatus.CONFLICT, 'ALREADY_VERIFIED', 'Votre identité est déjà vérifiée');
-    }
-    const front = await this.storage.saveIdentityDocument(files.front);
-    const back = await this.storage.saveIdentityDocument(files.back);
-    await this.deleteDocuments(provider.id);
-    await this.prisma.$transaction([
-      this.prisma.identityDocument.createMany({
-        data: [
-          { providerId: provider.id, side: 'front', ...front },
-          { providerId: provider.id, side: 'back', ...back },
-        ],
-      }),
-      this.prisma.serviceProvider.update({
-        where: { id: provider.id },
-        data: { verificationStatus: 'PENDING', rejectReason: null },
-      }),
-    ]);
-    return { verificationStatus: 'PENDING' };
-  }
-
-  /** Supprime les fichiers chiffrés et leurs lignes. */
-  async deleteDocuments(providerId: string) {
-    const docs = await this.prisma.identityDocument.findMany({ where: { providerId } });
-    for (const d of docs) await this.storage.deleteIdentityDocument(d.fileKey);
-    await this.prisma.identityDocument.deleteMany({ where: { providerId } });
   }
 
   async search(q: SearchProvidersQuery, viewer?: User) {

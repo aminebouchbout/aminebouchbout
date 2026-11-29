@@ -41,13 +41,13 @@ class WelcomeScreen extends StatelessWidget {
               const Spacer(),
               FilledButton(
                 key: const Key('welcome.create'),
-                onPressed: () => context.push(const PhoneScreen()),
+                onPressed: () => context.push(const RegisterScreen()),
                 child: Text(context.t('welcome.create')),
               ),
               const SizedBox(height: 12),
               OutlinedButton(
                 key: const Key('welcome.login'),
-                onPressed: () => context.push(const PhoneScreen()),
+                onPressed: () => context.push(const LoginScreen()),
                 child: Text(context.t('welcome.login')),
               ),
               const SizedBox(height: 8),
@@ -64,124 +64,125 @@ class WelcomeScreen extends StatelessWidget {
   }
 }
 
-class PhoneScreen extends StatefulWidget {
-  const PhoneScreen({super.key});
+/// Champ mot de passe avec bouton pour l'afficher ou le masquer.
+class PasswordField extends StatefulWidget {
+  const PasswordField({super.key, required this.controller, required this.label, this.validator, this.helper});
+  final TextEditingController controller;
+  final String label;
+  final String? helper;
+  final FormFieldValidator<String>? validator;
 
   @override
-  State<PhoneScreen> createState() => _PhoneScreenState();
+  State<PasswordField> createState() => _PasswordFieldState();
 }
 
-class _PhoneScreenState extends State<PhoneScreen> {
+class _PasswordFieldState extends State<PasswordField> {
+  bool _hidden = true;
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+        controller: widget.controller,
+        obscureText: _hidden,
+        autocorrect: false,
+        enableSuggestions: false,
+        validator: widget.validator,
+        decoration: InputDecoration(
+          labelText: widget.label,
+          helperText: widget.helper,
+          prefixIcon: const Icon(Icons.lock_outline),
+          suffixIcon: IconButton(
+            onPressed: () => setState(() => _hidden = !_hidden),
+            icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+          ),
+        ),
+      );
+}
+
+Widget _phoneField(BuildContext context, TextEditingController controller, Key key) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: TextFormField(
+        key: key,
+        controller: controller,
+        keyboardType: TextInputType.phone,
+        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]')), LengthLimitingTextInputFormatter(16)],
+        decoration: InputDecoration(
+          labelText: context.t('auth.phone.title'),
+          prefixIcon: const Icon(Icons.phone_android),
+          hintText: context.t('auth.phone.hint'),
+        ),
+        validator: (v) => RegExp(r'^(\+213|00213|0)?[567][0-9 ]{8,11}$').hasMatch((v ?? '').replaceAll(' ', ''))
+            ? null
+            : context.tr('auth.phone.invalid'),
+      ),
+    );
+
+/// Connexion : numéro de téléphone et mot de passe.
+class LoginScreen extends StatefulWidget {
+  const LoginScreen({super.key});
+
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  final _form = GlobalKey<FormState>();
   final _phone = TextEditingController();
+  final _password = TextEditingController();
 
   @override
   void dispose() {
     _phone.dispose();
+    _password.dispose();
     super.dispose();
   }
 
-  Future<void> _send() async {
-    final phone = _phone.text.trim();
-    final devCode = await context.app.requestOtp(phone);
-    if (!mounted) return;
-    final done = await context.push<bool>(OtpScreen(phone: phone, devCode: devCode));
-    if (done == true && mounted) Navigator.of(context).pop(true);
+  Future<void> _submit() async {
+    if (!_form.currentState!.validate()) return;
+    await context.app.login(_phone.text.trim(), _password.text);
+    if (mounted) Navigator.of(context).pop(true);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          Text(context.t('auth.phone.title'), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
-          Text(context.t('auth.phone.help'), style: const TextStyle(color: Colors.black54)),
-          const SizedBox(height: 24),
-          Directionality(
-            textDirection: TextDirection.ltr,
-            child: TextField(
-              key: const Key('phone.field'),
-              controller: _phone,
-              keyboardType: TextInputType.phone,
-              autofocus: true,
-              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]')), LengthLimitingTextInputFormatter(16)],
-              decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.phone_android),
-                hintText: context.t('auth.phone.hint'),
-              ),
+      body: Form(
+        key: _form,
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            Text(context.t('auth.login.title'), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 24),
+            _phoneField(context, _phone, const Key('login.phone')),
+            const SizedBox(height: 12),
+            PasswordField(
+              key: const Key('login.password'),
+              controller: _password,
+              label: context.t('auth.password'),
+              validator: (v) => (v == null || v.isEmpty) ? context.tr('common.required') : null,
             ),
-          ),
-          const SizedBox(height: 24),
-          BusyButton(key: const Key('phone.send'), label: context.t('auth.send'), onPressed: _send),
-        ],
+            const SizedBox(height: 24),
+            BusyButton(key: const Key('login.submit'), label: context.t('welcome.login'), onPressed: _submit),
+            const SizedBox(height: 12),
+            Text(context.t('auth.forgot'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54)),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () async {
+                final done = await context.push<bool>(const RegisterScreen());
+                if (done == true && context.mounted) Navigator.of(context).pop(true);
+              },
+              child: Text(context.t('auth.noAccount')),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class OtpScreen extends StatefulWidget {
-  const OtpScreen({super.key, required this.phone, this.devCode});
-  final String phone;
-  final String? devCode;
-
-  @override
-  State<OtpScreen> createState() => _OtpScreenState();
-}
-
-class _OtpScreenState extends State<OtpScreen> {
-  late final _code = TextEditingController(text: widget.devCode ?? '');
-
-  @override
-  void dispose() {
-    _code.dispose();
-    super.dispose();
-  }
-
-  Future<void> _verify() async {
-    final regToken = await context.app.verifyOtp(widget.phone, _code.text.trim());
-    if (!mounted) return;
-    if (regToken == null) {
-      Navigator.of(context).pop(true);
-      return;
-    }
-    final done = await context.push<bool>(RegisterScreen(registrationToken: regToken));
-    if (done == true && mounted) Navigator.of(context).pop(true);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          Text(context.t('auth.otp.title'), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
-          Text('${context.t('auth.otp.help')} ${widget.phone}', style: const TextStyle(color: Colors.black54)),
-          const SizedBox(height: 24),
-          TextField(
-            key: const Key('otp.field'),
-            controller: _code,
-            keyboardType: TextInputType.number,
-            autofocus: true,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 28, letterSpacing: 12, fontWeight: FontWeight.w700),
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-            autofillHints: const [AutofillHints.oneTimeCode],
-          ),
-          const SizedBox(height: 24),
-          BusyButton(key: const Key('otp.verify'), label: context.t('auth.verify'), onPressed: _verify),
-        ],
-      ),
-    );
-  }
-}
-
+/// Inscription : prénom, nom, numéro de téléphone, adresse, mot de passe.
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key, required this.registrationToken});
-  final String registrationToken;
+  const RegisterScreen({super.key});
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -191,19 +192,27 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _form = GlobalKey<FormState>();
   final _first = TextEditingController();
   final _last = TextEditingController();
-  final _username = TextEditingController();
+  final _phone = TextEditingController();
+  final _address = TextEditingController();
+  final _password = TextEditingController();
 
   @override
   void dispose() {
-    _first.dispose();
-    _last.dispose();
-    _username.dispose();
+    for (final c in [_first, _last, _phone, _address, _password]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
-    await context.app.register(widget.registrationToken, _first.text.trim(), _last.text.trim(), _username.text.trim());
+    await context.app.register(
+      firstName: _first.text.trim(),
+      lastName: _last.text.trim(),
+      phone: _phone.text.trim(),
+      address: _address.text.trim(),
+      password: _password.text,
+    );
     if (mounted) Navigator.of(context).pop(true);
   }
 
@@ -222,36 +231,101 @@ class _RegisterScreenState extends State<RegisterScreen> {
             TextFormField(
               key: const Key('register.firstName'),
               controller: _first,
-              decoration: InputDecoration(labelText: context.t('auth.firstName')),
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(labelText: context.t('auth.firstName'), prefixIcon: const Icon(Icons.person_outline)),
               validator: required,
             ),
             const SizedBox(height: 12),
             TextFormField(
               key: const Key('register.lastName'),
               controller: _last,
-              decoration: InputDecoration(labelText: context.t('auth.lastName')),
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(labelText: context.t('auth.lastName'), prefixIcon: const Icon(Icons.badge_outlined)),
               validator: required,
             ),
             const SizedBox(height: 12),
-            Directionality(
-              textDirection: TextDirection.ltr,
-              child: TextFormField(
-                key: const Key('register.username'),
-                controller: _username,
-                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[a-z0-9_.]'))],
-                decoration: InputDecoration(
-                  labelText: context.t('auth.username'),
-                  helperText: context.t('auth.username.help'),
-                  prefixText: '@',
-                ),
-                validator: (v) => RegExp(r'^[a-z0-9_.]{3,30}$').hasMatch(v ?? '') ? null : context.tr('auth.username.help'),
-              ),
+            _phoneField(context, _phone, const Key('register.phone')),
+            const SizedBox(height: 12),
+            TextFormField(
+              key: const Key('register.address'),
+              controller: _address,
+              decoration: InputDecoration(labelText: context.t('auth.address'), prefixIcon: const Icon(Icons.home_outlined)),
+              validator: (v) => (v == null || v.trim().length < 3) ? context.tr('common.required') : null,
+            ),
+            const SizedBox(height: 12),
+            PasswordField(
+              key: const Key('register.password'),
+              controller: _password,
+              label: context.t('auth.password'),
+              helper: context.t('auth.password.help'),
+              validator: (v) => (v == null || v.length < 8) ? context.tr('auth.password.help') : null,
             ),
             const SizedBox(height: 24),
             BusyButton(key: const Key('register.submit'), label: context.t('auth.finish'), onPressed: _submit),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () async {
+                final done = await context.push<bool>(const LoginScreen());
+                if (done == true && context.mounted) Navigator.of(context).pop(true);
+              },
+              child: Text(context.t('auth.haveAccount')),
+            ),
           ],
         ),
       ),
     );
   }
+}
+
+/// Changer son mot de passe (les autres appareils sont déconnectés).
+class ChangePasswordScreen extends StatefulWidget {
+  const ChangePasswordScreen({super.key});
+
+  @override
+  State<ChangePasswordScreen> createState() => _ChangePasswordScreenState();
+}
+
+class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
+  final _form = GlobalKey<FormState>();
+  final _current = TextEditingController();
+  final _next = TextEditingController();
+
+  @override
+  void dispose() {
+    _current.dispose();
+    _next.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_form.currentState!.validate()) return;
+    await context.app.changePassword(_current.text, _next.text);
+    if (!mounted) return;
+    context.toast(context.tr('common.saved'));
+    Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(context.t('account.changePassword'))),
+        body: Form(
+          key: _form,
+          child: ListView(padding: const EdgeInsets.all(24), children: [
+            PasswordField(
+              controller: _current,
+              label: context.t('auth.currentPassword'),
+              validator: (v) => (v == null || v.isEmpty) ? context.tr('common.required') : null,
+            ),
+            const SizedBox(height: 12),
+            PasswordField(
+              controller: _next,
+              label: context.t('auth.newPassword'),
+              helper: context.t('auth.password.help'),
+              validator: (v) => (v == null || v.length < 8) ? context.tr('auth.password.help') : null,
+            ),
+            const SizedBox(height: 24),
+            BusyButton(label: context.t('common.save'), onPressed: _submit),
+          ]),
+        ),
+      );
 }

@@ -2,13 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { AdminUser, Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma.service';
 
-// Champs jamais copiés dans le journal, même chiffrés.
-const SECRET_FIELDS = new Set(['passwordHash', 'totpSecret', 'codeHash', 'tokenHash', 'fileKey']);
+// Champs jamais copiés dans le journal (ni leur valeur, ni leur nom).
+const SECRET_FIELDS = new Set(['passwordHash', 'totpSecret', 'tokenHash', 'failedLogins', 'lockedUntil']);
 
 function scrub(value: unknown): Prisma.InputJsonValue | undefined {
   if (value === undefined || value === null) return undefined;
   return JSON.parse(
-    JSON.stringify(value, (key, v) => (SECRET_FIELDS.has(key) ? '[masqué]' : v)),
+    JSON.stringify(value, (key, v) => (SECRET_FIELDS.has(key) ? undefined : v)),
   ) as Prisma.InputJsonValue;
 }
 

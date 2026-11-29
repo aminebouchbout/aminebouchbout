@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:flutter/widgets.dart' show Key;
+import 'package:flutter/widgets.dart' show EditableText, Key;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guelma_market/api/api.dart';
 import 'package:guelma_market/api/models.dart';
@@ -44,6 +44,19 @@ MockClient fakeApi({List<String>? calls}) => MockClient((req) async {
           ],
           'nextCursor': null,
         };
+      } else if (path == '/v1/auth/register') {
+        final sent = jsonDecode(req.body) as Map<String, dynamic>;
+        body = {
+          'accessToken': 'a',
+          'refreshToken': 'r',
+          'user': {
+            'id': 'u1',
+            'phone': '+213551234567',
+            'firstName': sent['firstName'],
+            'lastName': sent['lastName'],
+            'address': sent['address'],
+          },
+        };
       } else {
         return http.Response(jsonEncode({'code': 'NOT_FOUND', 'message': 'x'}), 404);
       }
@@ -65,7 +78,7 @@ void main() {
   });
 
   test("traduit les codes d'erreur de l'API", () {
-    expect(trError('fr', 'OTP_INVALID', 'x'), 'Code invalide ou expiré');
+    expect(trError('fr', 'INVALID_CREDENTIALS', 'x'), 'Numéro ou mot de passe incorrect');
     expect(trError('ar', 'CODE_INCONNU', 'message serveur'), 'message serveur');
   });
 
@@ -139,5 +152,33 @@ void main() {
     await tester.tap(find.text('Publier'));
     await tester.pumpAndSettle();
     expect(find.text('Connexion requise'), findsOneWidget);
+  });
+
+  testWidgets("l'inscription demande prénom, nom, téléphone, adresse et mot de passe", (tester) async {
+    SharedPreferences.setMockInitialValues({'lang': 'fr'});
+    final calls = <String>[];
+    final state = await makeState(fakeApi(calls: calls));
+    await tester.pumpWidget(ChangeNotifierProvider.value(value: state, child: const SoukApp()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('welcome.create')));
+    await tester.pumpAndSettle();
+
+    // Sans rien remplir : les champs obligatoires sont signalés, rien n'est envoyé.
+    await tester.tap(find.byKey(const Key('register.submit')));
+    await tester.pumpAndSettle();
+    expect(calls.where((c) => c.contains('register')), isEmpty);
+
+    await tester.enterText(find.byKey(const Key('register.firstName')), 'Yacine');
+    await tester.enterText(find.byKey(const Key('register.lastName')), 'Amrani');
+    await tester.enterText(find.byKey(const Key('register.phone')), '0551234567');
+    await tester.enterText(find.byKey(const Key('register.address')), 'Cité Ben Badis, Guelma');
+    await tester.enterText(find.descendant(of: find.byKey(const Key('register.password')), matching: find.byType(EditableText)), 'olive-miel-2026');
+    await tester.tap(find.byKey(const Key('register.submit')));
+    await tester.pumpAndSettle();
+
+    expect(calls, contains('POST /v1/auth/register'));
+    expect(state.loggedIn, isTrue);
+    expect(state.me!.address, 'Cité Ben Badis, Guelma');
+    expect(find.text('Produits récents'), findsOneWidget);
   });
 }

@@ -23,7 +23,7 @@ export async function setup(): Promise<TestContext> {
   resetConfigForTests();
   const prisma = new PrismaClient();
   const tables = await prisma.$queryRaw<{ tablename: string }[]>`
-    SELECT tablename FROM pg_tables WHERE schemaname = 'public'`;
+    SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
   const names = tables.map((t) => `"${t.tablename}"`).join(', ');
   if (names) await prisma.$executeRawUnsafe(`TRUNCATE ${names} RESTART IDENTITY CASCADE`);
   await seed(prisma);
@@ -39,6 +39,8 @@ export async function teardown(ctx: TestContext) {
 
 let phoneCounter = 500000000;
 
+export const TEST_PASSWORD = 'olive-et-miel-2026';
+
 export interface TestUser {
   id: string;
   token: string;
@@ -46,22 +48,12 @@ export interface TestUser {
   phone: string;
 }
 
-/** Inscription complète par OTP. */
-export async function signup(ctx: TestContext, username: string): Promise<TestUser> {
+/** Inscription : prénom, nom, téléphone, adresse, mot de passe. */
+export async function signup(ctx: TestContext, firstName = 'Amina'): Promise<TestUser> {
   const phone = `0${++phoneCounter}`;
-  const req = await ctx.http.post('/v1/auth/otp/request').send({ phone }).expect(200);
-  const verify = await ctx.http
-    .post('/v1/auth/otp/verify')
-    .send({ phone, code: req.body.devCode })
-    .expect(200);
   const reg = await ctx.http
     .post('/v1/auth/register')
-    .send({
-      registrationToken: verify.body.registrationToken,
-      firstName: 'Amina',
-      lastName: 'Benali',
-      username,
-    })
+    .send({ firstName, lastName: 'Benali', phone, address: 'Cité Ben Badis, Guelma', password: TEST_PASSWORD })
     .expect(201);
   return { id: reg.body.user.id, token: reg.body.accessToken, refreshToken: reg.body.refreshToken, phone };
 }

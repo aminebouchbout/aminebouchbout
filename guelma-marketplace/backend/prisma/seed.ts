@@ -44,7 +44,7 @@ export const COMMUNES: [string, string][] = [
   ['Djeballah Khemissi', 'جبالة الخميسي'],
 ];
 
-type Cat = { slug: string; fr: string; ar: string; icon: string; requiresIdentity?: boolean };
+type Cat = { slug: string; fr: string; ar: string; icon: string };
 
 export const PRODUCT_CATEGORIES: Cat[] = [
   { slug: 'agriculture-miel', fr: 'Agriculture et miel', ar: 'الفلاحة والعسل', icon: 'agriculture' },
@@ -70,13 +70,7 @@ export const SERVICE_CATEGORIES: Cat[] = [
   { slug: 'climatisation', fr: 'Climatisation et froid', ar: 'التكييف والتبريد', icon: 'ac_unit' },
   { slug: 'bricolage', fr: 'Petit bricolage', ar: 'أشغال صغيرة', icon: 'build' },
   { slug: 'demenagement', fr: 'Déménagement', ar: 'نقل الأثاث', icon: 'move_up' },
-  {
-    slug: 'transport-marchandises',
-    fr: 'Transport de marchandises',
-    ar: 'نقل البضائع',
-    icon: 'local_shipping',
-    requiresIdentity: true,
-  },
+  { slug: 'transport-marchandises', fr: 'Transport de marchandises', ar: 'نقل البضائع', icon: 'local_shipping' },
   { slug: 'nettoyage', fr: 'Nettoyage', ar: 'التنظيف', icon: 'cleaning_services' },
   { slug: 'jardinage', fr: 'Jardinage', ar: 'البستنة', icon: 'yard' },
 ];
@@ -100,7 +94,6 @@ export async function seed(client: PrismaClient = prisma) {
           nameAr: c.ar,
           icon: c.icon,
           position,
-          requiresIdentity: c.requiresIdentity ?? false,
         },
         update: {},
       });

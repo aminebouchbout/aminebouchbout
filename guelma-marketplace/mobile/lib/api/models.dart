@@ -27,14 +27,12 @@ class Category extends Named {
     required String nameFr,
     required String nameAr,
     this.icon,
-    this.requiresIdentity = false,
   }) : super(nameFr, nameAr);
 
   final int id;
   final String kind; // PRODUCT | SERVICE
   final String slug;
   final String? icon;
-  final bool requiresIdentity;
 
   static Category? fromJson(dynamic j) => j is Map
       ? Category(
@@ -44,7 +42,6 @@ class Category extends Named {
           nameFr: _s(j['nameFr']),
           nameAr: _s(j['nameAr']),
           icon: j['icon'] as String?,
-          requiresIdentity: j['requiresIdentity'] == true,
         )
       : null;
 }
@@ -64,7 +61,7 @@ class Me {
     required this.phone,
     required this.firstName,
     required this.lastName,
-    required this.username,
+    required this.address,
     this.whatsapp,
     this.communeId,
   });
@@ -73,7 +70,7 @@ class Me {
   final String phone;
   final String firstName;
   final String lastName;
-  final String username;
+  final String address;
   final String? whatsapp;
   final int? communeId;
 
@@ -82,7 +79,7 @@ class Me {
         phone: _s(j['phone']),
         firstName: _s(j['firstName']),
         lastName: _s(j['lastName']),
-        username: _s(j['username']),
+        address: _s(j['address']),
         whatsapp: j['whatsapp'] as String?,
         communeId: _i(j['communeId']),
       );
@@ -209,11 +206,8 @@ class ProviderProfile {
     this.servedCommunes = const [],
     this.price,
     this.yearsExperience,
-    this.verified = false,
     this.images = const [],
     this.rating,
-    this.verificationStatus,
-    this.rejectReason,
     this.phone,
     this.whatsapp,
     this.address,
@@ -231,12 +225,9 @@ class ProviderProfile {
   final int? price;
   final String availability;
   final int? yearsExperience;
-  final bool verified;
   final List<String> images;
   final Rating? rating;
   // Présents uniquement pour le prestataire lui-même.
-  final String? verificationStatus;
-  final String? rejectReason;
   final String? phone;
   final String? whatsapp;
   final String? address;
@@ -257,11 +248,8 @@ class ProviderProfile {
         price: _i(j['price']),
         availability: _s(j['availability']),
         yearsExperience: _i(j['yearsExperience']),
-        verified: j['verified'] == true,
         images: _strings(j['images']),
         rating: Rating.fromJson(j['rating']),
-        verificationStatus: j['verificationStatus'] as String?,
-        rejectReason: j['rejectReason'] as String?,
         phone: j['phone'] as String?,
         whatsapp: j['whatsapp'] as String?,
         address: j['address'] as String?,
@@ -275,12 +263,16 @@ class Review {
   final String? comment;
   final String author;
 
-  factory Review.fromJson(Map<String, dynamic> j) => Review(
-        _s(j['id']),
-        _i(j['rating']) ?? 0,
-        j['comment'] as String?,
-        _s((j['author'] as Map?)?['firstName']),
-      );
+  factory Review.fromJson(Map<String, dynamic> j) {
+    final author = j['author'] as Map? ?? const {};
+    final initial = _s(author['lastInitial']);
+    return Review(
+      _s(j['id']),
+      _i(j['rating']) ?? 0,
+      j['comment'] as String?,
+      initial.isEmpty ? _s(author['firstName']) : '${_s(author['firstName'])} $initial.',
+    );
+  }
 }
 
 /// Coordonnées révélées après « Contacter ».

@@ -1,5 +1,6 @@
 import { generateTotpSecret, hashPassword, totp } from '../src/common/crypto';
 import {
+  TEST_PASSWORD,
   auth,
   category,
   commune,
@@ -22,66 +23,83 @@ afterAll(async () => {
   await teardown(ctx);
 });
 
-describe('Connexion par OTP', () => {
-  it('inscrit un nouvel utilisateur puis le reconnecte', async () => {
-    const user = await signup(ctx, 'amina');
+describe('Inscription et connexion par mot de passe', () => {
+  it('inscrit avec prénom, nom, téléphone et adresse, puis reconnecte', async () => {
+    const user = await signup(ctx, 'Amina');
     const me = await ctx.http.get('/v1/me').set(auth(user)).expect(200);
-    expect(me.body).toMatchObject({ username: 'amina', firstName: 'Amina', phone: expect.stringMatching(/^\+213/) });
+    expect(me.body).toMatchObject({ firstName: 'Amina', lastName: 'Benali', address: 'Cité Ben Badis, Guelma' });
+    expect(me.body.phone).toMatch(/^\+213/);
+    expect(me.body.passwordHash).toBeUndefined();
 
-    // Deuxième connexion : le compte existe, pas de nouvelle inscription.
-    await ctx.prisma.otpCode.updateMany({ data: { createdAt: new Date(Date.now() - 120_000) } });
-    const req = await ctx.http.post('/v1/auth/otp/request').send({ phone: user.phone }).expect(200);
-    const verify = await ctx.http
-      .post('/v1/auth/otp/verify')
-      .send({ phone: user.phone, code: req.body.devCode })
-      .expect(200);
-    expect(verify.body.status).toBe('LOGGED_IN');
-    expect(verify.body.accessToken).toBeDefined();
+    const login = await ctx.http.post('/v1/auth/login').send({ phone: user.phone, password: TEST_PASSWORD }).expect(200);
+    expect(login.body.accessToken).toBeDefined();
+    expect(login.body.user.firstName).toBe('Amina');
   });
 
-  it('refuse un numéro non algérien', async () => {
-    const res = await ctx.http.post('/v1/auth/otp/request').send({ phone: '0312345678' }).expect(400);
-    expect(res.body.code).toBe('INVALID_PHONE');
+  it('stocke le mot de passe haché, jamais en clair', async () => {
+    const user = await signup(ctx, 'Hachage');
+    const row = await ctx.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+    expect(row.passwordHash).toMatch(/^scrypt\$/);
+    expect(row.passwordHash).not.toContain(TEST_PASSWORD);
   });
 
-  it('stocke le code haché, jamais en clair', async () => {
-    const res = await ctx.http.post('/v1/auth/otp/request').send({ phone: '0798765432' }).expect(200);
-    const otp = await ctx.prisma.otpCode.findFirstOrThrow({ where: { phone: '+213798765432' } });
-    expect(otp.codeHash).not.toContain(res.body.devCode);
-    expect(otp.codeHash).toHaveLength(64);
-  });
-
-  it('impose une minute entre deux demandes de code', async () => {
-    await ctx.http.post('/v1/auth/otp/request').send({ phone: '0798000001' }).expect(200);
-    const res = await ctx.http.post('/v1/auth/otp/request').send({ phone: '0798000001' }).expect(429);
-    expect(res.body.code).toBe('OTP_WAIT');
-  });
-
-  it('bloque le code après 5 essais faux', async () => {
-    const phone = '0798000002';
-    const req = await ctx.http.post('/v1/auth/otp/request').send({ phone }).expect(200);
-    const wrong = req.body.devCode === '000000' ? '111111' : '000000';
-    for (let i = 0; i < 5; i++) {
-      await ctx.http.post('/v1/auth/otp/verify').send({ phone, code: wrong }).expect(400);
-    }
-    // Même le bon code est refusé : il faut en redemander un.
-    const res = await ctx.http.post('/v1/auth/otp/verify').send({ phone, code: req.body.devCode }).expect(429);
-    expect(res.body.code).toBe('OTP_LOCKED');
-  });
-
-  it("refuse un nom d'utilisateur déjà pris", async () => {
-    const phone = '0798000003';
-    const req = await ctx.http.post('/v1/auth/otp/request').send({ phone }).expect(200);
-    const verify = await ctx.http.post('/v1/auth/otp/verify').send({ phone, code: req.body.devCode }).expect(200);
+  it("refuse un numéro déjà inscrit", async () => {
+    const user = await signup(ctx, 'Double');
     const res = await ctx.http
       .post('/v1/auth/register')
-      .send({ registrationToken: verify.body.registrationToken, firstName: 'Karim', lastName: 'Saidi', username: 'amina' })
+      .send({ firstName: 'Autre', lastName: 'Personne', phone: user.phone, address: 'Guelma', password: TEST_PASSWORD })
       .expect(409);
-    expect(res.body.code).toBe('USERNAME_TAKEN');
+    expect(res.body.code).toBe('PHONE_TAKEN');
+  });
+
+  it('refuse un numéro non algérien, une adresse vide et un mot de passe trop simple', async () => {
+    const base = { firstName: 'Test', lastName: 'Test', address: 'Guelma', password: TEST_PASSWORD };
+    expect((await ctx.http.post('/v1/auth/register').send({ ...base, phone: '0312345678' }).expect(400)).body.code).toBe('INVALID_PHONE');
+    await ctx.http.post('/v1/auth/register').send({ ...base, phone: '0551112200', address: '' }).expect(400);
+    await ctx.http.post('/v1/auth/register').send({ ...base, phone: '0551112200', password: 'court' }).expect(400);
+    const weak = await ctx.http.post('/v1/auth/register').send({ ...base, phone: '0551112200', password: '12345678' }).expect(400);
+    expect(weak.body.code).toBe('WEAK_PASSWORD');
+    const asPhone = await ctx.http.post('/v1/auth/register').send({ ...base, phone: '0551112200', password: '0551112200' }).expect(400);
+    expect(asPhone.body.code).toBe('WEAK_PASSWORD');
+  });
+
+  it('donne le même message pour un numéro inconnu et un mauvais mot de passe', async () => {
+    const user = await signup(ctx, 'Message');
+    const wrong = await ctx.http.post('/v1/auth/login').send({ phone: user.phone, password: 'mauvais-mot-de-passe' }).expect(401);
+    const unknown = await ctx.http.post('/v1/auth/login').send({ phone: '0699999999', password: 'mauvais-mot-de-passe' }).expect(401);
+    expect(wrong.body).toEqual(unknown.body);
+    expect(wrong.body.code).toBe('INVALID_CREDENTIALS');
+  });
+
+  it('bloque le compte 15 minutes après 5 mots de passe faux', async () => {
+    const user = await signup(ctx, 'Bloque');
+    for (let i = 0; i < 5; i++) {
+      await ctx.http.post('/v1/auth/login').send({ phone: user.phone, password: 'mauvais-mot-de-passe' }).expect(401);
+    }
+    // Même le bon mot de passe est refusé pendant le blocage.
+    const res = await ctx.http.post('/v1/auth/login').send({ phone: user.phone, password: TEST_PASSWORD }).expect(429);
+    expect(res.body.code).toBe('ACCOUNT_LOCKED');
+  });
+
+  it('change le mot de passe et déconnecte les autres appareils', async () => {
+    const user = await signup(ctx, 'Change');
+    await ctx.http
+      .post('/v1/auth/password')
+      .set(auth(user))
+      .send({ currentPassword: 'faux-mot-de-passe', newPassword: 'nouveau-mot-de-passe-1' })
+      .expect(400);
+    await ctx.http
+      .post('/v1/auth/password')
+      .set(auth(user))
+      .send({ currentPassword: TEST_PASSWORD, newPassword: 'nouveau-mot-de-passe-1' })
+      .expect(200);
+    await ctx.http.post('/v1/auth/refresh').send({ refreshToken: user.refreshToken }).expect(401);
+    await ctx.http.post('/v1/auth/login').send({ phone: user.phone, password: TEST_PASSWORD }).expect(401);
+    await ctx.http.post('/v1/auth/login').send({ phone: user.phone, password: 'nouveau-mot-de-passe-1' }).expect(200);
   });
 
   it('fait tourner le refresh token et détecte sa réutilisation', async () => {
-    const user = await signup(ctx, 'rotation');
+    const user = await signup(ctx, 'Rotation');
     const first = await ctx.http.post('/v1/auth/refresh').send({ refreshToken: user.refreshToken }).expect(200);
     expect(first.body.refreshToken).not.toBe(user.refreshToken);
     // L'ancien jeton revient : toutes les sessions sont coupées, y compris la nouvelle.
@@ -96,7 +114,10 @@ describe('Connexion par OTP', () => {
   });
 
   it('rejette les champs inconnus envoyés au serveur', async () => {
-    const res = await ctx.http.post('/v1/auth/otp/request').send({ phone: '0551112233', role: 'admin' }).expect(400);
+    const res = await ctx.http
+      .post('/v1/auth/login')
+      .send({ phone: '0551112233', password: 'x', role: 'admin' })
+      .expect(400);
     expect(res.body.code).toBe('VALIDATION');
   });
 });
@@ -119,8 +140,8 @@ describe('Boutiques et annonces', () => {
   let listingId: string;
 
   beforeAll(async () => {
-    seller = await signup(ctx, 'vendeur_miel');
-    buyer = await signup(ctx, 'acheteur');
+    seller = await signup(ctx, 'VendeurMiel');
+    buyer = await signup(ctx, 'Acheteur');
   });
 
   it('crée une boutique (nom, téléphone, catégorie, adresse facultative)', async () => {
@@ -271,7 +292,7 @@ describe('Boutiques et annonces', () => {
   });
 
   it("n'autorise l'avis qu'après un contact, une seule fois", async () => {
-    const stranger = await signup(ctx, 'inconnu');
+    const stranger = await signup(ctx, 'Inconnu');
     const noContact = await ctx.http
       .post('/v1/reviews')
       .set(auth(stranger))
@@ -288,7 +309,7 @@ describe('Boutiques et annonces', () => {
   });
 
   it('applique la limite quotidienne de contacts (anti-robots)', async () => {
-    const bot = await signup(ctx, 'robot');
+    const bot = await signup(ctx, 'Robot');
     for (let i = 0; i < 5; i++) {
       await ctx.http.post(`/v1/contact/shops/${shopId}`).set(auth(bot)).send({ channel: 'CALL' }).expect(200);
     }
@@ -331,9 +352,9 @@ describe('Services : artisans et transport', () => {
   let driverId: string;
 
   beforeAll(async () => {
-    plumber = await signup(ctx, 'plombier_karim');
-    driver = await signup(ctx, 'chauffeur_ali');
-    client = await signup(ctx, 'cliente');
+    plumber = await signup(ctx, 'PlombierKarim');
+    driver = await signup(ctx, 'ChauffeurAli');
+    client = await signup(ctx, 'Cliente');
   });
 
   it("inscrit un plombier, visible tout de suite dans la liste des plombiers", async () => {
@@ -377,7 +398,7 @@ describe('Services : artisans et transport', () => {
     expect(res.body).toMatchObject({ phone: '+213661234567', address: 'Cité 500 logements, Guelma', callUrl: 'tel:+213661234567' });
   });
 
-  it("cache un chauffeur tant que sa carte d'identité n'est pas validée", async () => {
+  it('inscrit un chauffeur de camion, visible tout de suite sans carte', async () => {
     const res = await ctx.http
       .post('/v1/providers')
       .set(auth(driver))
@@ -391,34 +412,9 @@ describe('Services : artisans et transport', () => {
       })
       .expect(201);
     driverId = res.body.id;
-    expect(res.body.verificationStatus).toBe('NONE');
-    await ctx.http.get(`/v1/providers/${driverId}`).expect(404);
-    await ctx.http.post(`/v1/contact/providers/${driverId}`).set(auth(client)).send({ channel: 'CALL' }).expect(404);
-  });
-
-  it("chiffre la carte d'identité envoyée", async () => {
-    const png = await pngBuffer();
-    const missing = await ctx.http
-      .post('/v1/providers/me/identity')
-      .set(auth(driver))
-      .attach('front', png, 'recto.png')
-      .expect(400);
-    expect(missing.body.code).toBe('DOCUMENT_REQUIRED');
-    const res = await ctx.http
-      .post('/v1/providers/me/identity')
-      .set(auth(driver))
-      .attach('front', png, 'recto.png')
-      .attach('back', png, 'verso.png')
-      .expect(201);
-    expect(res.body.verificationStatus).toBe('PENDING');
-    const docs = await ctx.prisma.identityDocument.findMany({ where: { providerId: driverId } });
-    expect(docs).toHaveLength(2);
-    const { readFile } = await import('node:fs/promises');
-    const { join } = await import('node:path');
-    const raw = await readFile(join(process.env.STORAGE_DIR!, 'private', 'identity', docs[0].fileKey));
-    // Le fichier stocké n'est pas lisible comme une image.
-    expect(raw.subarray(1, 4).toString()).not.toBe('PNG');
-    expect(raw.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))).toBe(false);
+    const visible = await ctx.http.get(`/v1/providers/${driverId}`).expect(200);
+    expect(visible.body.attributes).toEqual({ vehicle: 'camion', capacityT: 3.5 });
+    await ctx.http.post(`/v1/contact/providers/${driverId}`).set(auth(client)).send({ channel: 'CALL' }).expect(200);
   });
 
   describe('Panneau admin', () => {
@@ -463,26 +459,18 @@ describe('Services : artisans et transport', () => {
       await ctx.http.get('/v1/me').set('Authorization', `Bearer ${adminToken}`).expect(401);
     });
 
-    it("affiche la carte, valide le chauffeur et l'efface, avec journal d'audit", async () => {
+    it('masque un chauffeur, puis réinitialise le mot de passe oublié, avec journal', async () => {
       const admin = { Authorization: `Bearer ${adminToken}` };
-      const pending = await ctx.http.get('/v1/admin/providers?status=PENDING').set(admin).expect(200);
-      expect(pending.body.items.map((p: { id: string }) => p.id)).toContain(driverId);
-      const detail = await ctx.http.get(`/v1/admin/providers/${driverId}`).set(admin).expect(200);
-      const file = await ctx.http.get(`/v1/admin/identity-documents/${detail.body.documents[0].id}/file`).set(admin).expect(200);
-      expect(file.headers['content-type']).toContain('image/jpeg');
-      expect(file.headers['cache-control']).toBe('no-store');
+      await ctx.http.patch(`/v1/admin/providers/${driverId}`).set(admin).send({ moderation: 'HIDDEN' }).expect(200);
+      await ctx.http.get(`/v1/providers/${driverId}`).expect(404);
+      await ctx.http.patch(`/v1/admin/providers/${driverId}`).set(admin).send({ moderation: 'VISIBLE' }).expect(200);
 
-      await ctx.http
-        .post(`/v1/admin/providers/${driverId}/verify`)
-        .set(admin)
-        .send({ decision: 'VERIFIED', deleteDocuments: true })
-        .expect(200);
-      const visible = await ctx.http.get(`/v1/providers/${driverId}`).expect(200);
-      expect(visible.body.verified).toBe(true);
-      expect(await ctx.prisma.identityDocument.count({ where: { providerId: driverId } })).toBe(0);
+      await ctx.http.post(`/v1/admin/users/${driver.id}/password`).set(admin).send({ password: 'provisoire-2026' }).expect(200);
+      await ctx.http.post('/v1/auth/refresh').send({ refreshToken: driver.refreshToken }).expect(401);
+      await ctx.http.post('/v1/auth/login').send({ phone: driver.phone, password: 'provisoire-2026' }).expect(200);
 
       const actions = (await ctx.prisma.auditLog.findMany()).map((l) => l.action);
-      expect(actions).toEqual(expect.arrayContaining(['identity.view', 'identity.verified']));
+      expect(actions).toEqual(expect.arrayContaining(['provider.update', 'user.password_reset']));
     });
 
     it('modifie, masque, supprime puis restaure une annonce', async () => {
@@ -511,7 +499,7 @@ describe('Services : artisans et transport', () => {
       const user = await ctx.http
         .post('/v1/admin/users')
         .set(admin)
-        .send({ phone: '0559998877', firstName: 'Fatima', lastName: 'Zohra', username: 'fatima_galettes' })
+        .send({ phone: '0559998877', firstName: 'Fatima', lastName: 'Zohra', address: 'Cité Ben Badis', password: 'provisoire-2026' })
         .expect(201);
       const shop = await ctx.http
         .post('/v1/admin/shops')
@@ -546,15 +534,17 @@ describe('Services : artisans et transport', () => {
 
 describe('Suppression de compte (exigée par Apple)', () => {
   it('anonymise le compte et libère le numéro pour une nouvelle inscription', async () => {
-    const user = await signup(ctx, 'a_supprimer');
+    const user = await signup(ctx, 'Supprime');
     await ctx.http.delete('/v1/me').set(auth(user)).expect(200);
     await ctx.http.get('/v1/me').set(auth(user)).expect(401);
     const row = await ctx.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
     expect(row.phone).toBe(`deleted:${user.id}`);
     expect(row.firstName).toBe('Compte');
-    await ctx.prisma.otpCode.deleteMany({ where: { phone: { contains: user.phone.slice(1) } } });
-    const req = await ctx.http.post('/v1/auth/otp/request').send({ phone: user.phone }).expect(200);
-    const verify = await ctx.http.post('/v1/auth/otp/verify').send({ phone: user.phone, code: req.body.devCode }).expect(200);
-    expect(verify.body.status).toBe('REGISTRATION_REQUIRED');
+    expect(row.address).toBe('');
+    await ctx.http.post('/v1/auth/login').send({ phone: user.phone, password: TEST_PASSWORD }).expect(401);
+    await ctx.http
+      .post('/v1/auth/register')
+      .send({ firstName: 'Nouveau', lastName: 'Compte', phone: user.phone, address: 'Guelma', password: TEST_PASSWORD })
+      .expect(201);
   });
 });

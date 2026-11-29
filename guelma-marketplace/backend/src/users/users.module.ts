@@ -2,14 +2,13 @@ import { Body, Controller, Delete, Get, HttpStatus, Injectable, Module, Patch } 
 import { Prisma, User } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, IsString, IsUrl, Length, Matches, Min } from 'class-validator';
-import { NAME_PATTERN, USERNAME_PATTERN } from '../auth/auth.dto';
+import { NAME_PATTERN } from '../auth/auth.dto';
 import { CurrentUser } from '../common/auth';
 import { fail } from '../common/errors';
 import { normalizeAlgerianMobile } from '../common/phone';
 import { presentMe } from '../common/presenters';
 import { PrismaService } from '../common/prisma.service';
-import { ProvidersModule, } from '../providers/providers.module';
-import { ProvidersService } from '../providers/providers.service';
+import { randomToken } from '../common/crypto';
 import { StorageService } from '../storage/storage.service';
 
 export class UpdateMeDto {
@@ -22,8 +21,9 @@ export class UpdateMeDto {
   lastName?: string;
 
   @IsOptional()
-  @Matches(USERNAME_PATTERN, { message: "Nom d'utilisateur invalide" })
-  username?: string;
+  @IsString()
+  @Length(3, 200)
+  address?: string;
 
   @IsOptional()
   @IsString()
@@ -45,7 +45,6 @@ export class UpdateMeDto {
 export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly providers: ProvidersService,
     private readonly storage: StorageService,
   ) {}
 
@@ -53,7 +52,7 @@ export class UsersService {
     const data: Prisma.UserUncheckedUpdateInput = {
       firstName: dto.firstName?.trim(),
       lastName: dto.lastName?.trim(),
-      username: dto.username,
+      address: dto.address?.trim(),
       communeId: dto.communeId,
     };
     if (dto.whatsapp !== undefined) {
@@ -74,26 +73,16 @@ export class UsersService {
       const commune = await this.prisma.commune.findUnique({ where: { id: dto.communeId } });
       if (!commune) fail(HttpStatus.BAD_REQUEST, 'INVALID_COMMUNE', 'Commune invalide');
     }
-    try {
-      return presentMe(await this.prisma.user.update({ where: { id: user.id }, data }));
-    } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-        fail(HttpStatus.CONFLICT, 'USERNAME_TAKEN', "Ce nom d'utilisateur est déjà pris");
-      }
-      throw e;
-    }
+    return presentMe(await this.prisma.user.update({ where: { id: user.id }, data }));
   }
 
   /**
    * Suppression définitive du compte (demandée par l'utilisateur, exigée par Apple) :
    * données personnelles anonymisées, sessions coupées, boutiques, annonces et
-   * profil retirés, cartes d'identité effacées. Le numéro peut se réinscrire.
+   * profil retirés. Le numéro peut se réinscrire.
    */
   async eraseAccount(userId: string) {
-    const provider = await this.prisma.serviceProvider.findUnique({ where: { userId } });
-    if (provider) await this.providers.deleteDocuments(provider.id);
     const now = new Date();
-    const short = userId.slice(0, 8);
     await this.prisma.$transaction([
       this.prisma.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } }),
       this.prisma.listing.updateMany({ where: { shop: { ownerId: userId }, deletedAt: null }, data: { deletedAt: now } }),
@@ -110,9 +99,11 @@ export class UsersService {
         data: {
           phone: `deleted:${userId}`,
           whatsapp: null,
-          username: `supprime_${short}`,
           firstName: 'Compte',
           lastName: 'supprimé',
+          address: '',
+          // Mot de passe inutilisable : plus aucune connexion possible.
+          passwordHash: `erased$${randomToken(16)}`,
           photoUrl: null,
           deletedAt: now,
         },
@@ -143,7 +134,6 @@ export class UsersController {
 }
 
 @Module({
-  imports: [ProvidersModule],
   controllers: [UsersController],
   providers: [UsersService],
   exports: [UsersService],

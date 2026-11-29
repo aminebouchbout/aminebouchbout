@@ -12,13 +12,13 @@ import {
   Post,
   Query,
   Req,
-  Res,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AdminUser, Prisma } from '@prisma/client';
-import type { Request, Response } from 'express';
+import type { Request } from 'express';
 import { AdminOnly, AdminPublic, CurrentAdmin } from '../common/auth';
 import { fail, notFound } from '../common/errors';
+import { hashPassword } from '../common/crypto';
 import { pageArgs, toPage } from '../common/pagination';
 import { normalizeAlgerianMobile } from '../common/phone';
 import {
@@ -34,13 +34,13 @@ import { ListingsService } from '../listings/listings.service';
 import { CreateProviderDto } from '../providers/providers.dto';
 import { include as providerInclude, ProvidersService } from '../providers/providers.service';
 import { ShopsService } from '../shops/shops.service';
-import { StorageService } from '../storage/storage.service';
 import { UsersService } from '../users/users.module';
 import {
   AdminCreateShopDto,
   AdminCreateUserDto,
   AdminListQuery,
   AdminLoginDto,
+  AdminResetPasswordDto,
   AdminUpdateListingDto,
   AdminUpdateProviderDto,
   AdminUpdateShopDto,
@@ -50,7 +50,6 @@ import {
   ModerationDto,
   UpdateCategoryDto,
   UpdateReportDto,
-  VerifyProviderDto,
 } from './admin.dto';
 import { AdminAuthService, containsAny, MaintenanceService, scopeWhere } from './admin.service';
 import { AuditService } from './audit.service';
@@ -81,7 +80,6 @@ export class AdminController {
     private readonly listings: ListingsService,
     private readonly providers: ProvidersService,
     private readonly users: UsersService,
-    private readonly storage: StorageService,
     private readonly maintenance: MaintenanceService,
   ) {}
 
@@ -93,12 +91,11 @@ export class AdminController {
   @Get('stats')
   async stats() {
     const now = new Date();
-    const [users, shops, listings, providers, pendingVerifications, openReports, contacts24h] = await Promise.all([
+    const [users, shops, listings, providers, openReports, contacts24h] = await Promise.all([
       this.prisma.user.count({ where: { deletedAt: null } }),
       this.prisma.shop.count({ where: { deletedAt: null } }),
       this.prisma.listing.count({ where: { deletedAt: null, expiresAt: { gt: now } } }),
       this.prisma.serviceProvider.count({ where: { deletedAt: null } }),
-      this.prisma.serviceProvider.count({ where: { deletedAt: null, verificationStatus: 'PENDING' } }),
       this.prisma.report.count({ where: { status: 'OPEN' } }),
       this.prisma.contactEvent.count({ where: { createdAt: { gte: new Date(now.getTime() - 86_400_000) } } }),
     ]);
@@ -117,7 +114,6 @@ export class AdminController {
       shops,
       activeListings: listings,
       providers,
-      pendingVerifications,
       openReports,
       contacts24h,
       listingsByCommune: byCommune.map((g) => ({ communeId: g.communeId, count: g._count._all })),
@@ -132,7 +128,7 @@ export class AdminController {
       where: {
         ...scopeWhere(q.scope),
         ...(q.status ? { status: q.status as Prisma.EnumUserStatusFilter['equals'] } : {}),
-        ...containsAny(['firstName', 'lastName', 'username', 'phone'], q.q),
+        ...containsAny(['firstName', 'lastName', 'phone', 'address'], q.q),
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       ...pageArgs(q),
@@ -163,13 +159,19 @@ export class AdminController {
     if (!phone) fail(HttpStatus.BAD_REQUEST, 'INVALID_PHONE', 'Numéro invalide');
     try {
       const user = await this.prisma.user.create({
-        data: { phone, firstName: dto.firstName.trim(), lastName: dto.lastName.trim(), username: dto.username },
+        data: {
+          phone,
+          firstName: dto.firstName.trim(),
+          lastName: dto.lastName.trim(),
+          address: dto.address.trim(),
+          passwordHash: hashPassword(dto.password),
+        },
       });
       await this.audit.log(admin, 'user.create', 'user', user.id, { after: user, ip: req.ip });
       return presentMe(user);
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-        fail(HttpStatus.CONFLICT, 'ALREADY_EXISTS', "Numéro ou nom d'utilisateur déjà utilisé");
+        fail(HttpStatus.CONFLICT, 'PHONE_TAKEN', 'Ce numéro a déjà un compte');
       }
       throw e;
     }
@@ -191,6 +193,31 @@ export class AdminController {
     }
     await this.audit.log(admin, 'user.update', 'user', id, { before, after: user, ip: req.ip });
     return { ...presentMe(user), status: user.status };
+  }
+
+  /**
+   * Mot de passe oublié : l'admin définit un mot de passe provisoire et le communique
+   * à la personne (après avoir vérifié son identité). Toutes ses sessions sont coupées.
+   */
+  @Post('users/:id/password')
+  @HttpCode(200)
+  async resetPassword(
+    @CurrentAdmin() admin: AdminUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AdminResetPasswordDto,
+    @Req() req: Request,
+  ) {
+    const user = await this.prisma.user.findFirst({ where: { id, deletedAt: null } });
+    if (!user) return notFound('Utilisateur');
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id },
+        data: { passwordHash: hashPassword(dto.password), failedLogins: 0, lockedUntil: null },
+      }),
+      this.prisma.refreshToken.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } }),
+    ]);
+    await this.audit.log(admin, 'user.password_reset', 'user', id, { ip: req.ip });
+    return { ok: true };
   }
 
   /** Mise à la corbeille (restaurable 30 jours). */
@@ -348,13 +375,13 @@ export class AdminController {
     return { ok: true };
   }
 
-  // ---------------- Prestataires et vérification d'identité ----------------
+  // ---------------- Prestataires ----------------
   @Get('providers')
   async listProviders(@Query() q: AdminListQuery) {
     const rows = await this.prisma.serviceProvider.findMany({
       where: {
         ...scopeWhere(q.scope),
-        ...(q.status ? { verificationStatus: q.status as 'NONE' | 'PENDING' | 'VERIFIED' | 'REJECTED' } : {}),
+        ...(q.status ? { status: q.status as 'ACTIVE' | 'SUSPENDED' } : {}),
         ...containsAny(['firstName', 'lastName', 'businessName', 'phone'], q.q),
       },
       include: providerInclude,
@@ -368,20 +395,10 @@ export class AdminController {
   async getProvider(@Param('id', ParseUUIDPipe) id: string) {
     const provider = await this.prisma.serviceProvider.findUnique({
       where: { id },
-      include: { ...providerInclude, documents: true },
+      include: providerInclude,
     });
     if (!provider) return notFound('Prestataire');
-    return {
-      ...presentOwnProvider(provider),
-      userId: provider.userId,
-      documents: provider.documents.map((d) => ({
-        id: d.id,
-        side: d.side,
-        mime: d.mime,
-        status: d.status,
-        uploadedAt: d.uploadedAt,
-      })),
-    };
+    return { ...presentOwnProvider(provider), userId: provider.userId };
   }
 
   /** Inscrire un artisan à sa place, sur un compte existant. */
@@ -436,61 +453,6 @@ export class AdminController {
     await this.prisma.serviceProvider.update({ where: { id }, data: { deletedAt: null } });
     await this.audit.log(admin, 'provider.restore', 'provider', id, { ip: req.ip });
     return { ok: true };
-  }
-
-  /** Consultation d'une carte d'identité : déchiffrée à la volée, jamais mise en cache, journalisée. */
-  @Get('identity-documents/:docId/file')
-  async identityFile(
-    @CurrentAdmin() admin: AdminUser,
-    @Param('docId', ParseUUIDPipe) docId: string,
-    @Req() req: Request,
-    @Res() res: Response,
-  ) {
-    const doc = await this.prisma.identityDocument.findUnique({ where: { id: docId } });
-    if (!doc) return notFound('Document');
-    const file = await this.storage.readIdentityDocument(doc.fileKey);
-    await this.audit.log(admin, 'identity.view', 'identityDocument', doc.id, {
-      after: { providerId: doc.providerId, side: doc.side },
-      ip: req.ip,
-    });
-    res.setHeader('Content-Type', doc.mime);
-    res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Content-Disposition', 'inline');
-    res.send(file);
-  }
-
-  @Post('providers/:id/verify')
-  @HttpCode(200)
-  async verifyProvider(
-    @CurrentAdmin() admin: AdminUser,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: VerifyProviderDto,
-    @Req() req: Request,
-  ) {
-    const provider = await this.prisma.serviceProvider.findUnique({ where: { id }, include: { documents: true } });
-    if (!provider) return notFound('Prestataire');
-    if (dto.decision === 'VERIFIED' && provider.documents.length === 0) {
-      fail(HttpStatus.BAD_REQUEST, 'NO_DOCUMENT', "Aucune carte d'identité envoyée");
-    }
-    if (dto.decision === 'REJECTED' && !dto.reason) {
-      fail(HttpStatus.BAD_REQUEST, 'REASON_REQUIRED', 'Indiquez le motif du refus');
-    }
-    await this.prisma.$transaction([
-      this.prisma.identityDocument.updateMany({
-        where: { providerId: id },
-        data: { status: dto.decision, rejectReason: dto.reason ?? null, reviewedById: admin.id, reviewedAt: new Date() },
-      }),
-      this.prisma.serviceProvider.update({
-        where: { id },
-        data: { verificationStatus: dto.decision, rejectReason: dto.decision === 'REJECTED' ? dto.reason : null },
-      }),
-    ]);
-    if (dto.deleteDocuments) await this.providers.deleteDocuments(id);
-    await this.audit.log(admin, `identity.${dto.decision.toLowerCase()}`, 'provider', id, {
-      after: { decision: dto.decision, reason: dto.reason, documentsDeleted: Boolean(dto.deleteDocuments) },
-      ip: req.ip,
-    });
-    return { verificationStatus: dto.decision };
   }
 
   // ---------------- Catégories et communes ----------------
@@ -572,7 +534,7 @@ export class AdminController {
   async reports(@Query() q: AdminListQuery) {
     const rows = await this.prisma.report.findMany({
       where: q.status ? { status: q.status as 'OPEN' | 'RESOLVED' | 'REJECTED' } : {},
-      include: { reporter: { select: { id: true, username: true } } },
+      include: { reporter: { select: { id: true, firstName: true, lastName: true, phone: true } } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       ...pageArgs(q),
     });
@@ -598,7 +560,7 @@ export class AdminController {
   async reviews(@Query() q: AdminListQuery) {
     const rows = await this.prisma.review.findMany({
       where: q.status ? { moderation: q.status as 'VISIBLE' | 'HIDDEN' } : {},
-      include: { reviewer: { select: { id: true, username: true } } },
+      include: { reviewer: { select: { id: true, firstName: true, lastName: true } } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       ...pageArgs(q),
     });

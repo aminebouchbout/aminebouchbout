@@ -25,7 +25,7 @@ class GuestPrompt extends StatelessWidget {
             const SizedBox(height: 20),
             FilledButton(
               key: const Key('guest.login'),
-              onPressed: () => context.push(const PhoneScreen()),
+              onPressed: () => context.push(const LoginScreen()),
               child: Text(context.t('welcome.login')),
             ),
           ]),
@@ -151,7 +151,8 @@ class _AccountScreenState extends State<AccountScreen> {
                   style: const TextStyle(color: Colors.white, fontSize: 22)),
             ),
             title: Text('${me.firstName} ${me.lastName}', style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text('@${me.username} · ${me.phone}'),
+            subtitle: Text('${me.phone}\n${me.address}'),
+            isThreeLine: true,
           ),
           const Divider(),
           SectionTitle(app.t('account.myShops')),
@@ -188,10 +189,6 @@ class _AccountScreenState extends State<AccountScreen> {
             ListTile(
               leading: Icon(iconFor(p.category?.icon), color: accent),
               title: Text(p.category?.name(app.lang) ?? ''),
-              subtitle: p.category?.requiresIdentity == true
-                  ? Text('${app.t('identity.title')} : ${app.t('identity.status.${p.verificationStatus ?? 'NONE'}')}'
-                      '${p.rejectReason != null ? ' (${p.rejectReason})' : ''}')
-                  : null,
               trailing: IconButton(icon: const Icon(Icons.edit_outlined), onPressed: () => _open(ProviderFormScreen(existing: p))),
             ),
             SwitchListTile(
@@ -207,16 +204,14 @@ class _AccountScreenState extends State<AccountScreen> {
                 }
               },
             ),
-            if (p.category?.requiresIdentity == true &&
-                (p.verificationStatus == 'NONE' || p.verificationStatus == 'REJECTED'))
-              ListTile(
-                leading: const Icon(Icons.badge_outlined, color: Colors.red),
-                title: Text(app.t('identity.send')),
-                onTap: () => _open(const IdentityUploadScreen()),
-              ),
           ],
           const Divider(),
           ...settings,
+          ListTile(
+            leading: const Icon(Icons.password),
+            title: Text(app.t('account.changePassword')),
+            onTap: () => context.push(const ChangePasswordScreen()),
+          ),
           ListTile(leading: const Icon(Icons.logout), title: Text(app.t('account.logout')), onTap: app.logout),
           ListTile(
             leading: const Icon(Icons.delete_forever_outlined, color: Colors.red),

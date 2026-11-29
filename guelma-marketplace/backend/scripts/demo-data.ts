@@ -1,11 +1,12 @@
 // Données de démonstration pour le développement : quelques vendeurs, produits et artisans.
-// Usage (API démarrée avec OTP_DEV_ECHO=true) : npx ts-node --transpile-only scripts/demo-data.ts
+// Usage (API démarrée) : npx ts-node --transpile-only scripts/demo-data.ts
 // Ne jamais lancer contre la production.
 import sharp from 'sharp';
 
 const API = process.env.API_URL ?? 'http://localhost:3000';
 
-async function call(path: string, init: { method?: string; body?: unknown; token?: string; form?: FormData } = {}) {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function call(path: string, init: { method?: string; body?: unknown; token?: string; form?: FormData } = {}): Promise<any> {
   const res = await fetch(`${API}${path}`, {
     method: init.method ?? (init.body || init.form ? 'POST' : 'GET'),
     headers: {
@@ -19,15 +20,17 @@ async function call(path: string, init: { method?: string; body?: unknown; token
   return data;
 }
 
-async function user(phone: string, firstName: string, lastName: string, username: string) {
-  const otp = await call('/v1/auth/otp/request', { body: { phone } });
-  if (!otp.devCode) throw new Error('OTP_DEV_ECHO doit être activé');
-  const v = await call('/v1/auth/otp/verify', { body: { phone, code: otp.devCode } });
-  if (v.status === 'LOGGED_IN') return v.accessToken as string;
-  const r = await call('/v1/auth/register', {
-    body: { registrationToken: v.registrationToken, firstName, lastName, username },
-  });
-  return r.accessToken as string;
+// Mot de passe commun des comptes de démonstration (développement uniquement).
+const DEMO_PASSWORD = 'demo-guelma-2026';
+
+async function user(phone: string, firstName: string, lastName: string, address: string) {
+  try {
+    const r = await call('/v1/auth/register', { body: { phone, firstName, lastName, address, password: DEMO_PASSWORD } });
+    return r.accessToken as string;
+  } catch {
+    const r = await call('/v1/auth/login', { body: { phone, password: DEMO_PASSWORD } });
+    return r.accessToken as string;
+  }
 }
 
 async function photo(token: string, color: string) {
@@ -43,12 +46,12 @@ async function main() {
   const cat = (slug: string) => cats.find((c) => c.slug === slug)!.id;
   const com = (name: string) => communes.find((c) => c.nameFr === name)!.id;
 
-  const fatima = await user('0550100200', 'Fatima', 'Zohra', 'fatima_galettes');
+  const fatima = await user('0550100200', 'Fatima', 'Zohra', 'Cité Ben Badis, Guelma');
   const shop1 = await call('/v1/shops', {
     token: fatima,
     body: { name: 'Galettes de Fatima', phone: '0550100200', categoryId: cat('cuisine-maison'), communeId: com('Guelma') },
   });
-  const said = await user('0660200300', 'Saïd', 'Bouzid', 'miel_said');
+  const said = await user('0660200300', 'Saïd', 'Bouzid', 'Route de Héliopolis');
   const shop2 = await call('/v1/shops', {
     token: said,
     body: {
@@ -83,7 +86,7 @@ async function main() {
     });
   }
 
-  const karim = await user('0770300400', 'Karim', 'Mebarki', 'karim_plombier');
+  const karim = await user('0770300400', 'Karim', 'Mebarki', 'Cité 500 logements, Guelma');
   await call('/v1/providers', {
     token: karim,
     body: {
@@ -96,7 +99,7 @@ async function main() {
       yearsExperience: 12,
     },
   });
-  const nadir = await user('0771400500', 'Nadir', 'Hamdi', 'nadir_soudure');
+  const nadir = await user('0771400500', 'Nadir', 'Hamdi', 'Centre-ville, Oued Zenati');
   await call('/v1/providers', {
     token: nadir,
     body: {

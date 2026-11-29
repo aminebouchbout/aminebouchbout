@@ -18,9 +18,8 @@ import {
   RecordStatus,
   ReportStatus,
   UserStatus,
-  VerificationStatus,
 } from '@prisma/client';
-import { NAME_PATTERN, USERNAME_PATTERN } from '../auth/auth.dto';
+import { NAME_PATTERN, PASSWORD_MIN } from '../auth/auth.dto';
 import { PageQuery } from '../common/pagination';
 import { UpdateListingDto } from '../listings/listings.dto';
 import { UpdateProviderDto } from '../providers/providers.dto';
@@ -65,8 +64,20 @@ export class AdminCreateUserDto {
   @Matches(NAME_PATTERN)
   lastName: string;
 
-  @Matches(USERNAME_PATTERN)
-  username: string;
+  @IsString()
+  @Length(3, 200)
+  address: string;
+
+  /** Mot de passe provisoire, à communiquer à la personne. */
+  @IsString()
+  @Length(PASSWORD_MIN, 128)
+  password: string;
+}
+
+export class AdminResetPasswordDto {
+  @IsString()
+  @Length(PASSWORD_MIN, 128)
+  password: string;
 }
 
 export class AdminUpdateUserDto {
@@ -79,8 +90,9 @@ export class AdminUpdateUserDto {
   lastName?: string;
 
   @IsOptional()
-  @Matches(USERNAME_PATTERN)
-  username?: string;
+  @IsString()
+  @Length(3, 200)
+  address?: string;
 
   @IsOptional()
   @IsEnum(UserStatus)
@@ -122,21 +134,6 @@ export class AdminUpdateProviderDto extends UpdateProviderDto {
   moderation?: Moderation;
 }
 
-export class VerifyProviderDto {
-  @IsEnum([VerificationStatus.VERIFIED, VerificationStatus.REJECTED])
-  decision: 'VERIFIED' | 'REJECTED';
-
-  @IsOptional()
-  @IsString()
-  @Length(3, 300)
-  reason?: string;
-
-  /** Recommandé : effacer la carte après validation, en ne gardant que le statut. */
-  @IsOptional()
-  @IsBoolean()
-  deleteDocuments?: boolean;
-}
-
 export class CategoryDto {
   @IsEnum(CategoryKind)
   kind: CategoryKind;
@@ -171,10 +168,6 @@ export class CategoryDto {
   @IsOptional()
   @IsBoolean()
   active?: boolean;
-
-  @IsOptional()
-  @IsBoolean()
-  requiresIdentity?: boolean;
 }
 
 export class UpdateCategoryDto {
@@ -202,10 +195,6 @@ export class UpdateCategoryDto {
   @IsOptional()
   @IsBoolean()
   active?: boolean;
-
-  @IsOptional()
-  @IsBoolean()
-  requiresIdentity?: boolean;
 }
 
 export class CommuneDto {
