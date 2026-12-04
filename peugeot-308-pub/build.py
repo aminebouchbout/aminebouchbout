@@ -41,7 +41,7 @@ def probe(path):
     for sd in v.get("side_data_list", []) or []:
         if abs(int(sd.get("rotation", 0))) in (90, 270):
             w, h = h, w
-    return dict(w=w, h=h, dur=float(d["format"]["duration"]),
+    return dict(w=w, h=h, dur=float(d["format"].get("duration", 0) or 0),
                 audio=any(s["codec_type"] == "audio" for s in d["streams"]))
 
 def ease(x):
@@ -207,8 +207,12 @@ def render_title(outdir, W, H, ti, dur, theme, ui):
     s = min(W, H) / 1080.0 * ui
     n = int(round(dur * FPS))
     out_start = dur - 0.6
-    if ti.get("type") == "specs":
+    kind = ti.get("type")
+    if kind == "specs":
         return render_specs(outdir, W, H, ti, dur, theme, s)
+    if kind in ("engine", "topview", "orbit", "image"):
+        import graphics
+        return getattr(graphics, f"render_{kind}")(outdir, W, H, ti, dur, theme, s)
     size = ti.get("size", 96)
     f_main = ImageFont.truetype(F_THIN if ti.get("weight", "thin") == "thin" else F_BOLD, int(size * s * SS))
     f_sub = ImageFont.truetype(F_SEMI, int(ti.get("sub_size", 26) * s * SS))
@@ -335,11 +339,15 @@ def build_segment(shot, idx, W, H, cfg, tmp, theme, letterbox):
     else:
         src = os.path.join(cfg["_base"], shot["file"])
         info = probe(src)
+        still = src.lower().endswith((".jpg", ".jpeg", ".png"))
         t_in = float(shot.get("in", 0))
-        src_dur = float(shot.get("out", info["dur"])) - t_in
+        if still:
+            speed, src_dur = 1.0, float(shot.get("duration", 4.0))
+        else:
+            src_dur = float(shot.get("out", info["dur"])) - t_in
         dur = src_dur / speed
         vf = []
-        if shot.get("stabilize", cfg.get("stabilize", False)):
+        if not still and shot.get("stabilize", cfg.get("stabilize", False)):
             trf = os.path.join(tmp, f"stab_{idx}.trf")
             run(["ffmpeg", "-y", "-ss", str(t_in), "-t", str(src_dur), "-i", src,
                  "-vf", f"vidstabdetect=shakiness=8:accuracy=15:result={trf}", "-f", "null", "-"])
@@ -351,6 +359,8 @@ def build_segment(shot, idx, W, H, cfg, tmp, theme, letterbox):
         vf.append(f"fps={FPS}")
         vf.append("hqdn3d=1.0:1.0:3:3")
         zoom = float(shot.get("zoom", 1.0)) * (1.06 if shot.get("move", "none") != "none" else 1.0)
+        if still:
+            vf = ["format=yuv444p"]
         sc = max(W / info["w"], H / info["h"]) * zoom
         scw, sch = int(math.ceil(info["w"] * sc / 2) * 2), int(math.ceil(info["h"] * sc / 2) * 2)
         vf.append(f"scale={scw}:{sch}:flags=lanczos")
@@ -363,13 +373,25 @@ def build_segment(shot, idx, W, H, cfg, tmp, theme, letterbox):
         if mv == "right": xe = f"{scw - W}*{prog}"
         if mv == "up":    ye = f"{sch - H}*(1-{prog})"
         if mv == "down":  ye = f"{sch - H}*{prog}"
+        cx_at = lambda tt: cx0
+        if "pan" in shot:   # pan doux (ease in-out) d'un point de cadrage à un autre
+            (ax_, ay_), (bx_, by_) = shot["pan"]
+            clx = lambda f_: max(0, min(scw - W, f_ * scw - W / 2))
+            cly = lambda f_: max(0, min(sch - H, f_ * sch - H / 2))
+            xa, xb, ya, yb = clx(ax_), clx(bx_), cly(ay_), cly(by_)
+            e = f"(1-cos(PI*t/{dur:.3f}))/2"
+            xe, ye = f"{xa:.2f}+({xb - xa:.2f})*{e}", f"{ya:.2f}+({yb - ya:.2f})*{e}"
+            cy0 = ya
+            cx_at = lambda tt: xa + (xb - xa) * (1 - math.cos(math.pi * tt / dur)) / 2
+        shot["_map"] = lambda u, v, tt: ((u * scw - cx_at(tt)) / W, (v * sch - cy0) / H)
         vf.append(f"crop={W}:{H}:{xe}:{ye}")
         vf += grade_chain(cfg.get("grade", "cinema"))
         vf += finish_chain(W, H, letterbox)
         if shot.get("fade_in"):
             vf.append(f"fade=t=in:d={shot['fade_in']}")
-        inputs = ["-ss", str(t_in), "-t", str(src_dur), "-i", src]
-        if info["audio"] and shot.get("audio", False):
+        inputs = (["-loop", "1", "-framerate", str(FPS), "-t", f"{dur}", "-i", src] if still
+                  else ["-ss", str(t_in), "-t", str(src_dur), "-i", src])
+        if not still and info["audio"] and shot.get("audio", False):
             af = (f"atempo={max(0.5, speed)}," if speed != 1.0 else "") + f"volume={shot.get('audio_volume', 1.0)}"
             amap = ["-map", "0:a", "-af", af]
         else:
@@ -387,7 +409,11 @@ def build_segment(shot, idx, W, H, cfg, tmp, theme, letterbox):
         overlays.append((od, d0))
     for k, c in enumerate(shot.get("callouts", [])):
         d0 = float(c.get("start", 0.4)); dd = float(c.get("duration", dur - d0 - 0.1))
-        path = track_point(base, d0, c["x"], c["y"], dd, W, H) if c.get("track") else None
+        if "src" in c and "_map" in shot:   # point fixe sur l'image source (photo) : trajectoire exacte
+            path = [shot["_map"](c["src"][0], c["src"][1], d0 + i / FPS) for i in range(int(round(dd * FPS)))]
+            c = dict(c, x=path[0][0], y=path[0][1])
+        else:
+            path = track_point(base, d0, c["x"], c["y"], dd, W, H) if c.get("track") else None
         od = os.path.join(tmp, f"c{idx}_{k}"); os.makedirs(od)
         render_callout(od, W, H, c, dd, theme, ui, path)
         overlays.append((od, d0))
@@ -463,10 +489,24 @@ def main():
     os.makedirs(os.path.dirname(out), exist_ok=True)
     tmp = tempfile.mkdtemp(prefix="pub308_")
     try:
+        import hashlib
+        cache = os.path.join(cfg["_base"], "output", ".cache"); os.makedirs(cache, exist_ok=True)
+        code = open(__file__, "rb").read() + open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "graphics.py"), "rb").read()
+        glob = {k: v for k, v in cfg.items() if k not in ("shots", "music", "music_start", "music_volume", "name", "transition", "transition_duration")}
         segs = []
         for i, sh in enumerate(shots):
-            print(f"  plan {i + 1}/{len(shots)} : {sh.get('name', sh.get('file', sh.get('type')))}", flush=True)
-            segs.append(build_segment(dict(sh), i, W, H, cfg, tmp, theme, letterbox))
+            files = [os.path.join(cfg["_base"], sh[k]) for k in ("file", "bg_file") if k in sh]
+            stamp = [os.path.getmtime(f) for f in files]
+            key = hashlib.sha1(json.dumps([sh, glob, W, H, letterbox, stamp], sort_keys=True, default=str).encode() + code).hexdigest()[:16]
+            cached = os.path.join(cache, key + ".mp4")
+            print(f"  plan {i + 1}/{len(shots)} : {sh.get('name', sh.get('file', sh.get('type')))}" +
+                  (" (cache)" if os.path.exists(cached) else ""), flush=True)
+            if os.path.exists(cached):
+                segs.append((cached, float(json.loads(open(cached + ".json").read())["dur"])))
+                continue
+            seg, dur = build_segment(dict(sh), i, W, H, cfg, tmp, theme, letterbox)
+            shutil.copy(seg, cached); open(cached + ".json", "w").write(json.dumps({"dur": dur}))
+            segs.append((cached, dur))
         print("  assemblage + musique…", flush=True)
         total = assemble(segs, shots, out, cfg)
         print(f"OK → {out}  ({total:.1f} s, {W}x{H})")
