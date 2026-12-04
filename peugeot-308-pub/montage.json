@@ -1,0 +1,60 @@
+{
+  "name": "peugeot308_pub",
+  "format": "16:9",
+  "letterbox": true,
+  "grade": "cinema",
+  "transition": "fade",
+  "transition_duration": 0.6,
+  "music": "music/musique.mp3",
+  "music_volume": 0.85,
+  "theme": { "text": "#FFFFFF", "accent": "#2E9BFF", "dim": "#C9CED6" },
+
+  "shots": [
+    { "name": "Intro", "type": "card", "duration": 3.8,
+      "titles": [ { "kicker": "À VENDRE", "text": "PEUGEOT 308", "sub": "1.6 BlueHDi · 2020", "start": 0.2 } ] },
+
+    { "name": "Calandre / lion", "file": "rushes/01_calandre.mp4", "in": 0, "out": 4, "speed": 0.5, "move": "right" },
+
+    { "name": "3/4 avant", "file": "rushes/02_trois_quart_avant.mp4", "in": 0, "out": 5, "move": "left",
+      "titles": [ { "text": "Design", "pos": "bottom-left", "size": 72, "sub": "Élégance · Caractère", "start": 0.5 } ] },
+
+    { "name": "Phares", "file": "rushes/03_phares.mp4", "in": 0, "out": 4, "transition": "fadeblack",
+      "callouts": [ { "x": 0.45, "y": 0.5, "label": "Feux Full LED", "sub": "Signature lumineuse", "start": 0.4 } ] },
+
+    { "name": "Jantes", "file": "rushes/04_jantes.mp4", "in": 0, "out": 4,
+      "callouts": [ { "x": 0.5, "y": 0.5, "label": "Jantes alliage", "sub": "À COMPLÉTER : 16\" / 17\" / 18\"", "start": 0.4 } ] },
+
+    { "name": "Profil / passage", "file": "rushes/05_passage.mp4", "in": 0, "out": 4, "speed": 0.5, "transition": "smoothleft" },
+
+    { "name": "Arrière + caméra", "file": "rushes/06_arriere.mp4", "in": 0, "out": 5,
+      "callouts": [
+        { "x": 0.5, "y": 0.45, "label": "Caméra de recul HD", "sub": "Vision 180° · Visiopark", "start": 0.4 },
+        { "x": 0.25, "y": 0.72, "label": "Radars de recul", "sub": "Aide au stationnement", "start": 1.4 } ] },
+
+    { "name": "Moteur", "file": "rushes/07_moteur.mp4", "in": 0, "out": 6, "move": "up", "transition": "fadeblack",
+      "callouts": [ { "x": 0.5, "y": 0.5, "label": "Moteur 1.6 BlueHDi", "sub": "Diesel · 120 ch · 300 Nm", "start": 0.5 } ],
+      "titles": [ { "text": "≈ 4 L / 100 km", "pos": "bottom-left", "size": 64, "sub": "Sobre · Euro 6 · AdBlue", "start": 2.8 } ] },
+
+    { "name": "Démarrage (son moteur)", "file": "rushes/08_demarrage.mp4", "in": 0, "out": 4, "audio": true, "audio_volume": 1.2 },
+
+    { "name": "i-Cockpit", "file": "rushes/09_cockpit.mp4", "in": 0, "out": 6, "move": "right",
+      "callouts": [
+        { "x": 0.42, "y": 0.42, "label": "i-Cockpit", "sub": "Combiné numérique tête haute", "start": 0.4 },
+        { "x": 0.62, "y": 0.6, "label": "Écran tactile", "sub": "Navigation · Mirror Screen", "start": 1.6 },
+        { "x": 0.38, "y": 0.68, "label": "Volant compact", "sub": "Commandes au volant", "start": 2.8 } ] },
+
+    { "name": "Intérieur / sièges", "file": "rushes/10_interieur.mp4", "in": 0, "out": 4 },
+
+    { "name": "Aides à la conduite", "file": "rushes/11_pare_brise.mp4", "in": 0, "out": 4,
+      "callouts": [ { "x": 0.5, "y": 0.3, "label": "Active Safety Brake", "sub": "Freinage d'urgence automatique", "start": 0.4 } ] },
+
+    { "name": "Coffre", "file": "rushes/12_coffre.mp4", "in": 0, "out": 4,
+      "callouts": [ { "x": 0.5, "y": 0.55, "label": "Coffre", "sub": "≈ 420 L (berline)", "start": 0.4 } ] },
+
+    { "name": "Roulage final", "file": "rushes/13_roulage.mp4", "in": 0, "out": 5, "speed": 0.5, "transition": "fadeblack" },
+
+    { "name": "Outro", "type": "card", "duration": 5.0,
+      "titles": [ { "kicker": "À COMPLÉTER : VILLE", "text": "À COMPLÉTER : PRIX", "size": 84,
+                    "sub": "À COMPLÉTER : KM · TÉLÉPHONE", "start": 0.2 } ] }
+  ]
+}
