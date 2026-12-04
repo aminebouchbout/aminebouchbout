@@ -367,19 +367,19 @@
    "titles": [
     {
      "type": "image",
-     "file": "rushes/logo_lion.png",
+     "file": "rushes/logo_peugeot.png",
      "x": 0.5,
-     "y": 0.36,
-     "width": 0.42,
+     "y": 0.37,
+     "width": 0.52,
      "start": 0.1
     },
     {
      "kicker": "À VENDRE",
-     "text": "PEUGEOT 308",
+     "text": "308 · 2020",
      "size": 62,
      "sub": "Prix & infos en message privé",
-     "start": 0.5,
-     "y": 0.62
+     "start": 0.6,
+     "y": 0.64
     }
    ],
    "bg_file": "rushes/hd/v3_avant_phares.mp4",
