@@ -25,6 +25,7 @@ F_LIGHT = f"{FONT_DIR}/InterDisplay-Light.otf"
 F_THIN = f"{FONT_DIR}/InterDisplay-ExtraLight.otf"
 FPS = 30
 SS = 2  # supersampling (anti-crénelage des traits)
+CACHE_TAG = b"v1"
 
 # ---------------------------------------------------------------- utils
 def run(cmd):
@@ -181,6 +182,33 @@ def render_callout(outdir, W, H, c, dur, theme, ui, path=None):
                 rr = (15 + 24 * pp) * s * SS
                 d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], outline=hexrgb(theme.white, A(0.6 * (1 - pp))),
                           width=max(1, lw // 2))
+        if c.get("style") == "vertical":
+            # trait vertical + étiquette centrée au-dessus, toujours gardée dans le cadre
+            rise = c.get("rise", 120) * s
+            bw = max(tw, sw)
+            m = 36 * s
+            lx = min(max(ax - bw / 2, m), W - m - bw)
+            ty = ay - rise
+            pd = phase(t, 0.2, 0.5)
+            if pd > 0:
+                y0 = ay - 15 * s
+                d.line([P(ax, y0), P(ax, y0 + (ty - y0) * pd)], fill=hexrgb(theme.white, A(0.95)), width=lw)
+            ph = phase(t, 0.45, 0.85)
+            if ph > 0:
+                u0, u1 = min(lx, ax), max(lx + bw, ax)
+                d.line([P(ax + (u0 - ax) * ph, ty), P(ax + (u1 - ax) * ph, ty)], fill=hexrgb(theme.white, A(0.95)), width=lw)
+                acc = 34 * s * ph
+                d.line([P(ax - acc / 2, ty), P(ax + acc / 2, ty)], fill=hexrgb(theme.accent, A(1)), width=lw * 2)
+            pt = phase(t, 0.6, 1.05)
+            if pt > 0:
+                off = (1 - pt) * 14 * s
+                ylab = ty - th - (sh + 14 * s if sub else 0) - 8 * s + off
+                draw_tracked(d, P(lx, ylab), label, f_lab, hexrgb(theme.white, A(pt)), 4 * s * SS)
+                if sub:
+                    ps = phase(t, 0.75, 1.2)
+                    draw_tracked(d, P(lx, ylab + th + 4 * s), sub, f_sub, hexrgb(theme.dim, A(ps)), 1 * s * SS)
+            save_layer(img, W, H, os.path.join(outdir, f"{i:04d}.png"))
+            continue
         pd = phase(t, 0.2, 0.45)
         if pd > 0:
             k = 15 * s / (diag * math.sqrt(2))
@@ -491,7 +519,7 @@ def main():
     try:
         import hashlib
         cache = os.path.join(cfg["_base"], "output", ".cache"); os.makedirs(cache, exist_ok=True)
-        code = open(__file__, "rb").read() + open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "graphics.py"), "rb").read()
+        code = CACHE_TAG  # à changer quand le rendu des plans change, pour vider le cache
         glob = {k: v for k, v in cfg.items() if k not in ("shots", "music", "music_start", "music_volume", "name", "transition", "transition_duration")}
         segs = []
         for i, sh in enumerate(shots):

@@ -155,7 +155,8 @@
      "track": true,
      "label": "FEUX ARRIÈRE LED",
      "sub": "Signature 3 griffes",
-     "start": 0.6
+     "start": 0.6,
+     "style": "vertical"
     }
    ],
    "titles": [
@@ -183,7 +184,7 @@
      "label": "CAMÉRA DE RECUL",
      "sub": "Aide au stationnement",
      "start": 0.3,
-     "side": "left"
+     "style": "vertical"
     },
     {
      "x": 0.3,
