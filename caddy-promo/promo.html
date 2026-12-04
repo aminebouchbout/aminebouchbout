@@ -7,6 +7,7 @@ canvas{display:block}
 <body>
 <canvas id="c" width="1080" height="1920"></canvas>
 <svg id="meas" width="0" height="0" style="position:absolute"></svg>
+<script src="anat3d.js"></script>
 <script>
 // ======================================================================
 //  VW CADDY — vidéo de vente verticale 1080x1920 @30fps
@@ -258,304 +259,156 @@ function scanLine(lt, a, b, y0, y1) {
 }
 
 // ======================================================================
-//  DIAGRAM 1 — OPTIQUE LED
+//  ANATOMIES 3D (rendues par anat3d.js) — configuration 2D
 // ======================================================================
-const HEAD = {
-  ox: 40, oy: 620, sc: 1.0, exA: 3.0, exB: 4.0, legY: 1290, legStep: 98,
-  off: (z, e) => [-26 * z * e, -34 * z * e],
-  shapes: prepShapes([
-    { d: 'M 70 210 C 300 175 560 140 760 118 C 860 108 930 140 945 210 L 930 340 C 920 420 870 450 800 455 L 230 490 C 130 496 75 460 66 390 Z', z: 0, t0: 0.3, dur: 1.4, w: 3, fill: 'rgba(62,197,255,0.05)' },
-    { d: 'M 105 235 C 320 203 560 172 755 150 C 840 142 895 168 905 225 L 893 330 C 885 395 845 418 790 422 L 240 455 C 160 460 115 432 108 378 Z', z: 0, t0: 0.6, dur: 1.2, w: 1.6, a: 0.6 },
-    // reflector
-    { d: rrectD(560, 205, 230, 170, 22), z: 1, t0: 0.9, dur: 0.9, part: 3, fill: 'rgba(62,197,255,0.07)' },
-    { d: ellipseD(675, 290, 88, 62), z: 1, t0: 1.1, dur: 0.7, part: 3, w: 1.6 },
-    { d: ellipseD(675, 290, 56, 39), z: 1, t0: 1.2, dur: 0.7, part: 3, w: 1.4 },
-    { d: ellipseD(675, 290, 22, 15), z: 1, t0: 1.3, dur: 0.6, part: 3, w: 1.4 },
-    { d: 'M 587 290 L 619 290 M 731 290 L 763 290 M 675 228 L 675 251 M 675 329 L 675 352 M 613 246 L 633 262 M 717 318 L 737 334 M 737 246 L 717 262 M 633 318 L 613 334', z: 1, t0: 1.4, dur: 0.6, part: 3, w: 1.2 },
-    // projector lens
-    { d: circleD(380, 300, 120), z: 1, t0: 0.9, dur: 0.9, part: 2, w: 1.6, a: 0.7 },
-    { d: circleD(380, 300, 95), z: 1, t0: 1.0, dur: 0.9, part: 2, w: 3, fill: 'rgba(62,197,255,0.10)' },
-    { d: circleD(380, 300, 62), z: 1, t0: 1.15, dur: 0.8, part: 2 },
-    { d: 'M 342 262 A 50 50 0 0 1 400 252', z: 1, t0: 1.4, dur: 0.5, part: 2, color: '#ffffff', w: 4 },
-    // indicator (amber)
-    { d: 'M 130 250 L 232 238 L 232 410 L 135 420 Z', z: 1, t0: 1.0, dur: 0.8, part: 4, color: C.acc2, fill: 'rgba(255,181,71,0.10)' },
-    { d: 'M 152 300 L 212 293 M 152 332 L 212 326 M 152 364 L 212 359', z: 1, t0: 1.3, dur: 0.5, part: 4, color: C.acc2, w: 2 },
-    // LED DRL light guide
-    { d: 'M 170 440 L 780 405 C 845 400 872 375 878 320 L 888 230', z: 1.6, t0: 1.2, dur: 1.0, part: 1, w: 7, color: '#bfeeff', glow: 18 },
-    // glass
-    { d: 'M 55 200 C 290 162 560 128 760 106 C 868 95 948 132 960 210 L 945 345 C 935 432 878 465 800 470 L 230 505 C 120 512 62 470 52 395 Z', z: 2.6, t0: 1.6, dur: 1.0, part: 5, w: 1.8, a: 0.85, dash: [10, 8], fill: 'rgba(200,240,255,0.04)' },
-  ]),
-  badges: [
-    { n: 1, x: 500, y: 425, z: 1.6, dx: 0, dy: 120, t: 4.2 },
-    { n: 2, x: 380, y: 300, z: 1, dx: -120, dy: -170, t: 4.55 },
-    { n: 3, x: 735, y: 215, z: 1, dx: 60, dy: -150, t: 4.9 },
-    { n: 4, x: 180, y: 330, z: 1, dx: -100, dy: 150, t: 5.25 },
-    { n: 5, x: 900, y: 150, z: 2.6, dx: 40, dy: -80, t: 5.6 },
-  ],
-  legend: [
-    { n: 1, title: 'Feux de jour à LED', desc: 'Signature lumineuse, vu de loin, de jour comme de nuit', t: 4.2 },
-    { n: 2, title: 'Module à lentille', desc: 'Faisceau précis avec coupure nette', t: 4.55 },
-    { n: 3, title: 'Réflecteur multi-facettes', desc: 'Portée maximale en feux de route', t: 4.9 },
-    { n: 4, title: 'Clignotant intégré', desc: 'Design épuré, intégré dans le bloc optique', t: 5.25 },
-    { n: 5, title: 'Glace polycarbonate', desc: 'Traitée anti-UV et anti-rayures', t: 5.6 },
-  ],
-};
-
-// ======================================================================
-//  DIAGRAM 2 — MOTEUR TDI
-// ======================================================================
-const CYL = [305, 435, 565, 695];
-const ENG = {
-  ox: 90, oy: 520, sc: 0.9, exA: 3.4, exB: 4.6, legY: 1410, legStep: 70,
-  off: (z, e) => {
-    const m = { 3: [0, -150], 2: [0, -110], 1: [0, -60], 0: [0, 0], [-1]: [0, 40], 5: [26, -20], 6: [-24, -20], 7: [24, 40] };
-    const v = m[z] || [0, 0]; return [v[0] * e, v[1] * e];
+const MAIN = { x: 540, y: 860, s: 1 };
+const A3 = {
+  head: {
+    name: 'head', place: { x: 540, y: 960, s: 1.45 }, legY: 1330, legStep: 92,
+    off: { 1: [10, 130], 2: [-130, -170], 3: [120, -170], 4: [-120, 150], 5: [80, -150] },
+    legend: [
+      { n: 1, title: 'Feux de jour à LED', desc: 'Guide de lumière LED — signature visible de loin', t: 4.2 },
+      { n: 2, title: 'Module projecteur à lentille', desc: 'Faisceau précis, coupure nette', t: 4.55 },
+      { n: 3, title: 'Réflecteur chromé', desc: 'Portée maximale en feux de route', t: 4.9 },
+      { n: 4, title: 'Clignotant intégré', desc: 'Réflecteur ambre à facettes', t: 5.25 },
+      { n: 5, title: 'Glace polycarbonate', desc: 'Traitée anti-UV et anti-rayures', t: 5.6 },
+    ],
   },
-  shapes: [],
-  badges: [
-    { n: 1, x: 890, y: 480, z: 5, dx: 30, dy: -170, t: 4.9 },
-    { n: 2, x: 85, y: 470, z: 6, dx: -20, dy: -160, t: 5.25 },
-    { n: 3, x: 260, y: 261, z: 2, dx: -150, dy: -60, t: 5.6 },
-    { n: 4, x: 500, y: 375, z: 1, dx: 0, dy: -70, t: 5.95 },
-    { n: 5, x: 500, y: 600, z: 0, dx: 0, dy: 0, t: 6.3 },
-    { n: 6, x: 900, y: 760, z: 7, dx: 0, dy: 110, t: 6.65 },
-  ],
-  legend: [
-    { n: 1, title: 'Turbo à géométrie variable', t: 4.9 },
-    { n: 2, title: 'Intercooler — air refroidi', t: 5.25 },
-    { n: 3, title: 'Injection directe Common Rail', t: 5.6 },
-    { n: 4, title: 'Culasse 16 soupapes DOHC', t: 5.95 },
-    { n: 5, title: 'Bloc 4 cylindres en ligne', t: 6.3 },
-    { n: 6, title: 'Catalyseur — échappement propre', t: 6.65 },
-  ],
+  engine: {
+    name: 'engine', place: { x: 630, y: 900, s: 1.0 }, legY: 1410, legStep: 70,
+    off: { 1: [90, -120], 2: [-90, 110], 3: [-120, -110], 4: [110, -150], 5: [-150, 40], 6: [70, 120] },
+    legend: [
+      { n: 1, title: 'Turbo à géométrie variable', t: 4.9 },
+      { n: 2, title: 'Intercooler — air refroidi', t: 5.25 },
+      { n: 3, title: 'Injection directe Common Rail', t: 5.6 },
+      { n: 4, title: 'Culasse 16 soupapes DOHC', t: 5.95 },
+      { n: 5, title: 'Bloc 4 cylindres, pistons, bielles', t: 6.3 },
+      { n: 6, title: 'Catalyseur — échappement propre', t: 6.65 },
+    ],
+  },
+  brake: {
+    name: 'brake', place: { x: 540, y: 1059, s: 1.0 }, legY: 1340, legStep: 92,
+    off: { 1: [-110, 120], 2: [-150, -60], 3: [90, -130], 4: [-60, -150], 5: [-60, 140] },
+    legend: [
+      { n: 1, title: 'Disque de frein ventilé', desc: 'Ailettes internes — évacue la chaleur', t: 4.0 },
+      { n: 2, title: 'Plaquettes de frein', desc: 'Garnitures haute friction', t: 4.35 },
+      { n: 3, title: 'Étrier flottant & piston', desc: 'Serrage hydraulique précis', t: 4.7 },
+      { n: 4, title: 'Moyeu & goujons de roue', desc: 'Fixation 5 goujons, roulement étanche', t: 5.05 },
+      { n: 5, title: 'Couronne & capteur ABS', desc: 'Anti-blocage des roues', t: 5.4 },
+    ],
+  },
 };
-(function buildEngine() {
-  const S = [];
-  // block
-  S.push({ d: rectD(210, 450, 580, 310), z: 0, t0: 0.2, dur: 1.2, w: 3, part: 5, fill: 'rgba(62,197,255,0.05)' });
-  CYL.forEach((cx, i) => S.push({ d: `M ${cx - 56} 455 L ${cx - 56} 690 M ${cx + 56} 455 L ${cx + 56} 690`, z: 0, t0: 0.5 + i * 0.08, dur: 0.7, w: 1.8, part: 5 }));
-  S.push({ d: 'M 225 470 L 225 740 M 775 470 L 775 740', z: 0, t0: 0.6, dur: 0.8, w: 1.2, dash: [6, 8], a: 0.6 });
-  S.push({ d: 'M 180 720 L 820 720', z: 0, t0: 0.8, dur: 0.8, w: 3, part: 5 });
-  S.push({ d: circleD(160, 720, 46), z: 0, t0: 0.9, dur: 0.7, w: 2.4 });
-  S.push({ d: circleD(160, 720, 18), z: 0, t0: 1.0, dur: 0.6, w: 1.6 });
-  // oil pan
-  S.push({ d: 'M 222 790 L 778 790 L 758 872 L 242 872 Z', z: -1, t0: 0.7, dur: 0.9, w: 2.4, fill: 'rgba(62,197,255,0.04)' });
-  // head
-  S.push({ d: rectD(200, 320, 600, 112), z: 1, t0: 0.5, dur: 1.0, w: 3, part: 4, fill: 'rgba(62,197,255,0.05)' });
-  S.push({ d: 'M 215 348 L 785 348', z: 1, t0: 0.9, dur: 0.8, w: 2, part: 4 });
-  CYL.forEach((cx, i) => {
-    let d = '';
-    [-36, -12, 12, 36].forEach(o => {
-      const x = cx + o;
-      d += `M ${x} 352 L ${x} 428 M ${x - 9} 428 L ${x + 9} 428 `;
-      d += `M ${x - 7} 364 L ${x + 7} 370 L ${x - 7} 376 L ${x + 7} 382 L ${x - 7} 388 L ${x + 7} 394 `;
-    });
-    S.push({ d, z: 1, t0: 1.0 + i * 0.1, dur: 0.8, w: 1.4, part: 4 });
-    S.push({ d: `${ellipseD(cx - 24, 343, 14, 9)} ${ellipseD(cx + 24, 343, 14, 9)}`, z: 1, t0: 1.1 + i * 0.1, dur: 0.6, w: 1.6, part: 4 });
-  });
-  // cover
-  S.push({ d: 'M 270 150 L 730 150 Q 760 150 760 180 L 760 222 L 240 222 L 240 180 Q 240 150 270 150 Z', z: 3, t0: 1.6, dur: 1.0, w: 3, fill: 'rgba(62,197,255,0.08)' });
-  // common rail + injectors
-  S.push({ d: rrectD(240, 250, 540, 22, 10), z: 2, t0: 1.3, dur: 0.9, w: 2.6, part: 3, color: C.acc2, fill: 'rgba(255,181,71,0.10)' });
-  S.push({ d: 'M 780 261 L 840 261 L 840 330', z: 2, t0: 1.6, dur: 0.6, w: 2, part: 3, color: C.acc2 });
-  CYL.forEach((cx, i) => S.push({ d: `M ${cx - 10} 272 L ${cx + 10} 272 L ${cx + 7} 336 L ${cx} 356 L ${cx - 7} 336 Z`, z: 2, t0: 1.5 + i * 0.08, dur: 0.6, w: 2, part: 3, color: C.acc2 }));
-  // turbo
-  S.push({ d: circleD(890, 480, 62), z: 5, t0: 1.0, dur: 0.9, w: 3, part: 1, fill: 'rgba(62,197,255,0.07)' });
-  S.push({ d: 'M 890 480 m 0 -48 a 48 48 0 1 1 -46 34 a 36 36 0 1 1 46 -22', z: 5, t0: 1.3, dur: 0.7, w: 1.6, part: 1 });
-  S.push({ d: circleD(890, 610, 50), z: 5, t0: 1.1, dur: 0.9, w: 3, part: 1 });
-  S.push({ d: 'M 890 542 L 890 560', z: 5, t0: 1.4, dur: 0.4, w: 6, part: 1 });
-  S.push({ d: 'M 828 480 L 800 480', z: 5, t0: 1.5, dur: 0.4, w: 2.4, part: 1 });
-  // intercooler
-  S.push({ d: rectD(30, 330, 110, 310), z: 6, t0: 1.0, dur: 1.0, w: 3, part: 2, fill: 'rgba(62,197,255,0.06)' });
-  let fins = ''; for (let y = 350; y < 630; y += 18) fins += `M 40 ${y} L 130 ${y} `;
-  S.push({ d: fins, z: 6, t0: 1.4, dur: 0.8, w: 1.2, part: 2 });
-  // catalyst / exhaust
-  S.push({ d: rrectD(842, 690, 116, 170, 30), z: 7, t0: 1.2, dur: 0.9, w: 3, part: 6, fill: 'rgba(62,197,255,0.06)' });
-  let hx = ''; for (let x = 860; x < 950; x += 16) hx += `M ${x} 712 L ${x} 838 `;
-  S.push({ d: hx, z: 7, t0: 1.5, dur: 0.7, w: 1.1, part: 6 });
-  S.push({ d: 'M 890 660 L 890 690 M 900 860 L 900 900', z: 7, t0: 1.6, dur: 0.4, w: 3, part: 6 });
-  ENG.shapes = prepShapes(S);
-  ENG.dyn = function (lt, e) {
-    if (lt < 0.9) return;
-    const a = clamp((lt - 0.9) / 0.6);
-    const th = lt * 9.0;
-    ctx.save(); ctx.globalAlpha = a;
-    // pistons + rods (move with block z=0)
-    CYL.forEach((cx, i) => {
-      const ph = (i === 0 || i === 3) ? 0 : Math.PI;
-      const ang = th + ph;
-      const cpx = cx + 34 * Math.sin(ang), cpy = 720 - 34 * Math.cos(ang);
-      const py = 470 + (1 - Math.cos(ang)) * 0.5 * 120;
-      ctx.strokeStyle = C.acc; ctx.lineWidth = 2.6; ctx.fillStyle = 'rgba(62,197,255,0.12)';
-      ctx.beginPath(); ctx.rect(cx - 50, py, 100, 66); ctx.fill(); ctx.stroke();
-      ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(cx - 50, py + 12); ctx.lineTo(cx + 50, py + 12); ctx.moveTo(cx - 50, py + 22); ctx.lineTo(cx + 50, py + 22); ctx.stroke();
-      ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(cx, py + 44); ctx.lineTo(cpx, cpy); ctx.stroke();
-      ctx.fillStyle = C.ink; ctx.beginPath(); ctx.arc(cpx, cpy, 6, 0, 7); ctx.fill();
-      // combustion flash for cylinder near TDC
-      const fire = Math.max(0, Math.cos(ang));
-      if (fire > 0.93 && e < 0.3) { ctx.fillStyle = `rgba(255,181,71,${(fire - 0.93) * 8})`; ctx.fillRect(cx - 50, 452, 100, py - 452); }
-    });
-    // turbo impeller (z=5)
-    const o = ENG.off(5, e);
-    ctx.translate(o[0], o[1]);
-    ctx.strokeStyle = C.acc; ctx.lineWidth = 2;
-    for (let k = 0; k < 7; k++) {
-      const b = th * 3 + k * Math.PI * 2 / 7;
-      ctx.beginPath(); ctx.moveTo(890, 610);
-      ctx.quadraticCurveTo(890 + 30 * Math.cos(b + 0.6), 610 + 30 * Math.sin(b + 0.6), 890 + 40 * Math.cos(b), 610 + 40 * Math.sin(b)); ctx.stroke();
-    }
-    ctx.restore();
-    // airflow (only assembled)
-    const fa = (1 - e) * prog(lt, 2.0, 2.4);
-    if (fa > 0) {
-      ctx.save(); ctx.globalAlpha = fa; ctx.strokeStyle = '#9fe4ff'; ctx.lineWidth = 3;
-      ctx.setLineDash([14, 14]); ctx.lineDashOffset = -lt * 90;
-      ctx.beginPath(); ctx.moveTo(890, 418); ctx.bezierCurveTo(890, 110, 120, 90, 85, 330); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(85, 640); ctx.bezierCurveTo(85, 700, 175, 640, 200, 420); ctx.stroke();
-      ctx.restore();
-    }
-  };
-})();
-
-// ======================================================================
-//  DIAGRAM 3 — FREINAGE
-// ======================================================================
-const BRK = {
-  ox: 40, oy: 480, sc: 1.0, exA: 2.6, exB: 3.7, legY: 1340, legStep: 92,
-  off: (z, e) => [z * 92 * e, z * 16 * e],
-  shapes: [], badges: [], legend: [],
-};
-(function buildBrake() {
-  const cx = 480, cy = 420, rx = 160, ry = 290, T = 34;
-  const S = [];
-  // ABS tone ring
-  S.push({ d: ellipseD(cx - 40, cy, 70, 122), z: -3.2, t0: 1.0, dur: 0.8, w: 2.4, part: 5, color: C.acc2 });
-  let teeth = '';
-  for (let k = 0; k < 28; k++) { const a = k / 28 * Math.PI * 2; teeth += `M ${cx - 40 + 70 * Math.cos(a)} ${cy + 122 * Math.sin(a)} L ${cx - 40 + 82 * Math.cos(a)} ${cy + 136 * Math.sin(a)} `; }
-  S.push({ d: teeth, z: -3.2, t0: 1.3, dur: 0.6, w: 1.6, part: 5, color: C.acc2 });
-  // hub
-  S.push({ d: ellipseD(cx - 30, cy, 74, 126), z: -2, t0: 0.8, dur: 0.9, w: 3, part: 4, fill: 'rgba(62,197,255,0.06)' });
-  S.push({ d: ellipseD(cx - 90, cy, 60, 104) + ` M ${cx - 90} ${cy - 104} L ${cx - 30} ${cy - 126} M ${cx - 90} ${cy + 104} L ${cx - 30} ${cy + 126}`, z: -2, t0: 1.0, dur: 0.8, w: 1.8, part: 4, a: 0.7 });
-  let studs = '';
-  for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * Math.PI * 2 / 5; const x = cx - 30 + 44 * Math.cos(a), y = cy + 76 * Math.sin(a); studs += `M ${x} ${y} L ${x + 46} ${y} `; }
-  S.push({ d: studs, z: -2, t0: 1.3, dur: 0.5, w: 4, part: 4 });
-  // disc
-  S.push({ d: ellipseD(cx + T, cy, rx, ry), z: 0, t0: 0.3, dur: 1.0, w: 1.8, a: 0.55, part: 1 });
-  S.push({ d: `M ${cx} ${cy - ry} L ${cx + T} ${cy - ry} M ${cx} ${cy + ry} L ${cx + T} ${cy + ry}`, z: 0, t0: 0.9, dur: 0.3, w: 2, part: 1 });
-  let vanes = '';
-  for (let k = 0; k < 36; k++) { const a = k / 36 * Math.PI * 2; if (Math.cos(a) < -0.2) continue; const x = cx + rx * Math.cos(a), y = cy + ry * Math.sin(a); vanes += `M ${x} ${y} L ${x + T} ${y} `; }
-  S.push({ d: vanes, z: 0, t0: 1.0, dur: 0.6, w: 1.4, part: 1 });
-  S.push({ d: ellipseD(cx, cy, rx, ry), z: 0, t0: 0.2, dur: 1.1, w: 3.2, part: 1, fill: 'rgba(62,197,255,0.07)' });
-  S.push({ d: ellipseD(cx, cy, rx * 0.74, ry * 0.74), z: 0, t0: 0.6, dur: 0.8, w: 1.2, dash: [8, 8], part: 1, a: 0.8 });
-  S.push({ d: ellipseD(cx, cy, 82, 140), z: 0, t0: 0.6, dur: 0.8, w: 2.4, part: 1 });
-  let holes = '';
-  for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * Math.PI * 2 / 5; holes += ellipseD(cx + 44 * Math.cos(a), cy + 76 * Math.sin(a), 8, 13) + ' '; }
-  holes += ellipseD(cx, cy, 28, 48);
-  S.push({ d: holes, z: 0, t0: 0.9, dur: 0.6, w: 1.8, part: 1 });
-  // pads
-  S.push({ d: bandD(cx, cy, rx, ry, 0.70, 0.99, -78, -24), z: 1.3, t0: 1.2, dur: 0.7, w: 2.6, part: 2, color: C.acc2, fill: 'rgba(255,181,71,0.18)' });
-  S.push({ d: bandD(cx + 10, cy, rx, ry, 0.66, 1.03, -80, -22), z: 1.3, t0: 1.3, dur: 0.7, w: 1.6, part: 2, color: C.acc2 });
-  S.push({ d: bandD(cx, cy, rx, ry, 0.70, 0.99, -78, -24), z: 2.1, t0: 1.35, dur: 0.7, w: 2.6, part: 2, color: C.acc2, fill: 'rgba(255,181,71,0.18)' });
-  S.push({ d: bandD(cx + 10, cy, rx, ry, 0.66, 1.03, -80, -22), z: 2.1, t0: 1.45, dur: 0.7, w: 1.6, part: 2, color: C.acc2 });
-  // caliper
-  S.push({ d: bandD(cx, cy, rx, ry, 0.58, 1.12, -92, -10), z: 3.0, t0: 1.5, dur: 0.9, w: 3.4, part: 3, color: C.red, fill: 'rgba(255,75,75,0.16)' });
-  const pa = -52 * Math.PI / 180;
-  S.push({ d: ellipseD(cx + rx * 0.86 * Math.cos(pa), cy + ry * 0.86 * Math.sin(pa), 26, 44) + ' ' + ellipseD(cx + rx * 0.86 * Math.cos(pa), cy + ry * 0.86 * Math.sin(pa), 14, 24), z: 3.0, t0: 1.8, dur: 0.6, w: 2.2, part: 3, color: C.red });
-  BRK.shapes = prepShapes(S);
-  const bx = (sc, ang) => [cx + rx * sc * Math.cos(ang * Math.PI / 180), cy + ry * sc * Math.sin(ang * Math.PI / 180)];
-  const p1 = bx(0.9, 120), p2 = bx(0.85, -50), p3 = bx(1.12, -30);
-  BRK.badges = [
-    { n: 1, x: p1[0], y: p1[1], z: 0, dx: -110, dy: 80, t: 4.0 },
-    { n: 2, x: p2[0], y: p2[1], z: 2.1, dx: -30, dy: -170, t: 4.35 },
-    { n: 3, x: p3[0], y: p3[1], z: 3.0, dx: -20, dy: 230, t: 4.7 },
-    { n: 4, x: cx - 30, y: cy - 126, z: -2, dx: 10, dy: -150, t: 5.05 },
-    { n: 5, x: cx - 40, y: cy + 136, z: -3.2, dx: 0, dy: 150, t: 5.4 },
-  ];
-  BRK.legend = [
-    { n: 1, title: 'Disque de frein ventilé', desc: 'Évacue la chaleur — freinage endurant', t: 4.0 },
-    { n: 2, title: 'Plaquettes de frein', desc: 'Garnitures haute friction', t: 4.35 },
-    { n: 3, title: 'Étrier & piston', desc: 'Serrage hydraulique précis', t: 4.7 },
-    { n: 4, title: 'Moyeu de roue', desc: 'Roulement étanche, fixation 5 goujons', t: 5.05 },
-    { n: 5, title: 'Couronne ABS', desc: 'Capteur anti-blocage des roues', t: 5.4 },
-  ];
-})();
-
-// ======================================================================
-//  DIAGRAM 4 — PROFIL / PLAN GÉNÉRAL
-// ======================================================================
+// real-photo general plan (frozen frame of the walk-around)
 const PRO = {
-  ox: 38, oy: 690, sc: 1.0, exA: 99, exB: 100, legY: 1260, legStep: 88,
-  off: () => [0, 0], shapes: [], badges: [], legend: [],
+  src: 31.0, oy: 40, legY: 1690, legStep: 72,
+  pts: { 1: [.38, .10], 2: [.17, .22], 3: [.27, .40], 4: [.52, .27], 5: [.84, .62], 6: [.50, .445] },
+  off: { 1: [140, 70], 2: [0, -130], 3: [-110, 150], 4: [60, -170], 5: [-200, 60], 6: [40, 150] },
+  legend: [
+    { n: 1, title: 'Barres de toit', t: 1.6 },
+    { n: 2, title: 'Vitres surteintées', t: 1.95 },
+    { n: 3, title: 'Porte coulissante', t: 2.3 },
+    { n: 4, title: 'Rétroviseurs chromés', t: 2.65 },
+    { n: 5, title: 'Jantes alliage bi-ton', t: 3.0 },
+    { n: 6, title: 'Moulures latérales', t: 3.35 },
+  ],
 };
-(function buildProfile() {
-  const S = [];
-  const body = 'M 45 345 L 40 300 Q 42 270 72 262 L 210 238 Q 242 232 262 210 L 358 96 Q 372 82 396 80 L 905 74 Q 946 74 952 110 L 965 300 Q 968 345 940 352 L 872 352 A 82 82 0 0 0 708 352 L 262 352 A 82 82 0 0 0 98 352 Z';
-  S.push({ d: body, z: 0, t0: 0.2, dur: 1.6, w: 3.2, fill: 'rgba(62,197,255,0.05)' });
-  S.push({ d: 'M 268 214 L 362 102 L 470 98 L 470 214 Z', z: 0, t0: 0.9, dur: 0.6, w: 2, fill: 'rgba(10,20,30,0.85)', part: 2 });
-  S.push({ d: 'M 725 93 L 905 90 Q 925 92 928 115 L 932 205 L 725 209 Z', z: 0, t0: 1.0, dur: 0.6, w: 2, fill: 'rgba(10,20,30,0.9)', part: 2 });
-  S.push({ d: 'M 482 96 L 482 350 M 258 228 L 262 352', z: 0, t0: 1.1, dur: 0.6, w: 1.6 });
-  S.push({ d: 'M 712 226 L 934 222', z: 0, t0: 1.3, dur: 0.6, w: 3.4, part: 3, color: C.ink });
-  S.push({ d: 'M 300 300 L 935 294', z: 0, t0: 1.3, dur: 0.6, w: 1.2, a: 0.6 });
-  S.push({ d: 'M 400 62 L 900 56 M 412 62 L 418 80 M 650 59 L 654 77 M 888 57 L 892 74', z: 0, t0: 1.2, dur: 0.6, w: 4, part: 1, color: C.ink });
-  S.push({ d: 'M 262 210 L 302 203 Q 312 204 310 216 L 306 230 L 270 234 Z', z: 0, t0: 1.3, dur: 0.5, w: 2.4, part: 4, color: C.ink, fill: 'rgba(230,240,255,0.5)' });
-  S.push({ d: 'M 50 268 L 122 257 L 116 283 L 47 291 Z', z: 0, t0: 1.4, dur: 0.5, w: 2, color: '#bfeeff', glow: 10 });
-  S.push({ d: 'M 950 118 L 962 118 L 968 232 L 955 234 Z', z: 0, t0: 1.4, dur: 0.5, w: 2.4, color: C.red, fill: 'rgba(255,75,75,0.5)' });
-  S.push({ d: 'M 965 336 L 992 336 Q 1004 336 1004 348 L 1004 356', z: 0, t0: 1.5, dur: 0.4, w: 3, part: 6, color: C.ink });
-  S.push({ d: circleD(1004, 360, 8), z: 0, t0: 1.6, dur: 0.3, w: 3, part: 6, color: C.ink });
-  S.push({ d: 'M 430 236 L 462 235 M 500 236 L 532 235', z: 0, t0: 1.5, dur: 0.3, w: 4, color: C.ink, a: 0.9 });
-  [[180, 362], [790, 362]].forEach(([x, y], i) => {
-    S.push({ d: circleD(x, y, 68), z: 0, t0: 0.8 + i * 0.1, dur: 0.8, w: 3.2, part: 5, fill: 'rgba(5,8,12,1)' });
-    S.push({ d: circleD(x, y, 48), z: 0, t0: 1.0 + i * 0.1, dur: 0.6, w: 1.6, part: 5 });
-    S.push({ d: circleD(x, y, 10), z: 0, t0: 1.2 + i * 0.1, dur: 0.3, w: 2, part: 5 });
-  });
-  // dimension lines
-  S.push({ d: 'M 40 470 L 968 470 M 40 455 L 40 485 M 968 455 L 968 485', z: 0, t0: 1.8, dur: 0.8, w: 1.4, color: C.mute });
-  S.push({ d: 'M 180 430 L 790 430 M 180 418 L 180 442 M 790 418 L 790 442', z: 0, t0: 2.0, dur: 0.8, w: 1.4, color: C.mute, a: 0.8 });
-  PRO.shapes = prepShapes(S);
-  PRO.badges = [
-    { n: 1, x: 560, y: 60, z: 0, dx: -40, dy: -120, t: 3.1 },
-    { n: 2, x: 830, y: 150, z: 0, dx: 60, dy: -230, t: 3.45 },
-    { n: 3, x: 600, y: 160, z: 0, dx: 80, dy: -260, t: 3.8 },
-    { n: 4, x: 290, y: 218, z: 0, dx: -80, dy: -230, t: 4.15 },
-    { n: 5, x: 180, y: 362, z: 0, dx: -60, dy: -0.001, t: 4.5 },
-    { n: 6, x: 1004, y: 360, z: 0, dx: -30, dy: 0.001, t: 4.85 },
-  ];
-  PRO.badges[4].dx = -110; PRO.badges[4].dy = 0; PRO.badges[5].dx = -40; PRO.badges[5].dy = -70;
-  PRO.legend = [
-    { n: 1, title: 'Barres de toit', desc: 'Bagages, vélos, coffre de toit', t: 3.1 },
-    { n: 2, title: 'Vitres arrière surteintées', desc: 'Intimité et confort thermique', t: 3.45 },
-    { n: 3, title: 'Porte latérale coulissante', desc: 'Accès facile, même garé serré', t: 3.8 },
-    { n: 4, title: 'Rétroviseurs chromés', desc: 'Finition premium', t: 4.15 },
-    { n: 5, title: 'Jantes alliage bi-ton', desc: 'Usinage diamant, look sportif', t: 4.5 },
-    { n: 6, title: 'Attelage de remorque', desc: 'Prêt à tracter remorque ou caravane', t: 4.85 },
-  ];
-  PRO.dyn = function (lt) {
-    // sliding door animation
-    const k = prog(lt, 2.0, 2.4);
+
+function draw3D(D, t3, pl, opts = {}) {
+  const r = A3D.render(D.name, t3, opts);
+  const w = A3D.W * pl.s, h = A3D.H * pl.s, x0 = pl.x - w / 2, y0 = pl.y - h / 2;
+  ctx.drawImage(r.canvas, x0, y0, w, h);
+  if (r.glow) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.35; ctx.filter = 'blur(16px)';
+    ctx.drawImage(r.canvas, x0, y0, w, h); ctx.restore();
+  }
+  return r.anchors.map(a => ({ n: a.n, x: x0 + a.x * pl.s, y: y0 + a.y * pl.s }));
+}
+function drawBadges(D, anchors, lt) {
+  const tOf = {}; D.legend.forEach(it => tOf[it.n] = it.t);
+  anchors.forEach(a => {
+    const t0 = tOf[a.n]; if (t0 == null) return;
+    const k = prog(lt, t0, t0 + 0.45);
     if (k <= 0) return;
-    const cyc = (lt - 2.4) % 3.2;
-    const sl = lt < 2.4 ? 0 : eInOut(clamp(cyc < 1.6 ? cyc / 0.8 : (3.2 - cyc) / 0.8)) * 190;
-    ctx.save(); ctx.globalAlpha = k;
-    ctx.translate(sl, 0);
-    ctx.fillStyle = 'rgba(8,14,20,0.96)';
-    ctx.strokeStyle = sl > 1 ? '#ffffff' : C.acc; ctx.lineWidth = 2.6;
-    ctx.beginPath(); ctx.moveTo(486, 95); ctx.lineTo(709, 92); ctx.lineTo(709, 350); ctx.lineTo(486, 350); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = 'rgba(10,20,30,1)'; ctx.lineWidth = 2; ctx.strokeStyle = C.acc;
-    ctx.beginPath(); ctx.moveTo(496, 100); ctx.lineTo(700, 97); ctx.lineTo(700, 210); ctx.lineTo(496, 214); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = C.ink; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(500, 236); ctx.lineTo(532, 235); ctx.stroke();
+    const [dx, dy] = D.off[a.n] || [0, -120];
+    const bx = a.x + dx, by = a.y + dy, e = eOutCubic(k);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(242,245,248,0.9)'; ctx.lineWidth = 2.5;
+    ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 6;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(lerp(a.x, bx, e), lerp(a.y, by, e)); ctx.stroke();
+    ctx.fillStyle = C.ink; ctx.beginPath(); ctx.arc(a.x, a.y, 7, 0, 7); ctx.fill();
+    ctx.strokeStyle = C.acc; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(a.x, a.y, 13, 0, 7); ctx.stroke();
+    const r = 28 * eOutBack(k);
+    ctx.fillStyle = C.acc; ctx.beginPath(); ctx.arc(bx, by, Math.max(0, r), 0, 7); ctx.fill();
+    const ring = prog(lt, t0 + 0.2, t0 + 1.1);
+    if (ring > 0 && ring < 1) { ctx.strokeStyle = C.acc; ctx.globalAlpha = 1 - ring; ctx.beginPath(); ctx.arc(bx, by, 28 + ring * 44, 0, 7); ctx.stroke(); }
     ctx.restore();
-    if (sl > 5) {
-      ctx.save(); ctx.strokeStyle = C.acc2; ctx.fillStyle = C.acc2; ctx.lineWidth = 3; ctx.globalAlpha = clamp(sl / 60);
-      ctx.beginPath(); ctx.moveTo(560, 280); ctx.lineTo(560 + sl, 280); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(572 + sl, 280); ctx.lineTo(556 + sl, 270); ctx.lineTo(556 + sl, 290); ctx.fill();
-      ctx.restore();
-    }
-    // dimension labels
-    const dk = prog(lt, 2.2, 2.8);
-    txt('LONGUEUR  ≈ 4,41 m', 504, 510, { font: `600 24px ${F_MONO}`, color: C.mute, align: 'center', alpha: dk, ls: 3 });
-    txt('EMPATTEMENT  ≈ 2,68 m', 485, 418, { font: `600 22px ${F_MONO}`, color: C.mute, align: 'center', alpha: dk * 0.9, ls: 3 });
+    if (k > 0.4) txt(String(a.n).padStart(2, '0'), bx, by + 1, { font: `800 24px ${F_MONO}`, color: C.bg, align: 'center', base: 'middle' });
+  });
+}
+function studioBg(lt) {
+  ctx.fillStyle = '#06080b'; ctx.fillRect(0, 0, W, H);
+  let g = ctx.createRadialGradient(W / 2, 820, 40, W / 2, 820, 1000);
+  g.addColorStop(0, 'rgba(48,70,92,0.55)'); g.addColorStop(0.55, 'rgba(14,22,32,0.4)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // floor
+  ctx.save(); ctx.translate(W / 2, 1180); ctx.scale(1, 0.18);
+  g = ctx.createRadialGradient(0, 0, 10, 0, 0, 620);
+  g.addColorStop(0, 'rgba(62,197,255,0.16)'); g.addColorStop(1, 'rgba(62,197,255,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 620, 0, 7); ctx.fill(); ctx.restore();
+  grid(0.022, 60);
+  ctx.save(); ctx.strokeStyle = 'rgba(62,197,255,0.45)'; ctx.lineWidth = 2;
+  const m = 46, L = 40;
+  [[m, m, 1, 1], [W - m, m, -1, 1], [m, H - m, 1, -1], [W - m, H - m, -1, -1]].forEach(([x, y, sx, sy]) => {
+    ctx.beginPath(); ctx.moveTo(x, y + sy * L); ctx.lineTo(x, y); ctx.lineTo(x + sx * L, y); ctx.stroke();
+  });
+  ctx.restore();
+  txt('VUE ÉCLATÉE  ' + (lt * 1000 | 0).toString().padStart(6, '0') + 'ms', 70, H - 70, { font: `500 20px ${F_MONO}`, color: C.acc, alpha: 0.45, ls: 2 });
+  txt('VW CADDY · ANATOMIE', W - 70, H - 70, { font: `500 20px ${F_MONO}`, color: C.acc, alpha: 0.45, ls: 2, align: 'right' });
+}
+function anat3dScene(D, num, title, sub, chapter) {
+  return async function (lt) {
+    studioBg(lt);
+    const k = eInOut(prog(lt, 0, 1.3));
+    const pl = { x: lerp(D.place.x, MAIN.x, k), y: lerp(D.place.y, MAIN.y, k), s: lerp(D.place.s, MAIN.s, k) };
+    const anchors = draw3D(D, lt, pl);
+    // keep header/legend legible over the part
+    let g = ctx.createLinearGradient(0, 0, 0, 520); g.addColorStop(0, 'rgba(6,8,11,0.95)'); g.addColorStop(1, 'rgba(6,8,11,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, 520);
+    g = ctx.createLinearGradient(0, D.legY - 160, 0, D.legY - 40); g.addColorStop(0, 'rgba(6,8,11,0)'); g.addColorStop(1, 'rgba(6,8,11,0.92)');
+    ctx.fillStyle = g; ctx.fillRect(0, D.legY - 160, W, H);
+    hud(chapter, prog(lt, 0.2, 0.6));
+    anatHeader(lt, num, title, sub);
+    drawBadges(D, anchors, lt);
+    drawLegend(D, lt);
   };
-})();
+}
+async function proScene(lt, dur) {
+  const im = await loadFrame(srcIndex(PRO.src));
+  const z = 1 + 0.05 * eOutCubic(lt / dur);
+  const tr = (px, py) => [W / 2 + (px * W - W / 2) * z, H / 2 + (py * H - H / 2) * z + PRO.oy];
+  ctx.save(); ctx.translate(W / 2, H / 2 + PRO.oy); ctx.scale(z, z); ctx.translate(-W / 2, -H / 2);
+  ctx.drawImage(im, 0, 0, W, H); ctx.restore();
+  ctx.fillStyle = `rgba(4,7,10,${0.15 + 0.3 * prog(lt, 0.3, 1.2)})`; ctx.fillRect(0, 0, W, H);
+  vignette(0.6);
+  let g = ctx.createLinearGradient(0, 0, 0, 300); g.addColorStop(0, 'rgba(6,8,11,0.8)'); g.addColorStop(1, 'rgba(6,8,11,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, 300);
+  g = ctx.createLinearGradient(0, 1300, 0, 1460); g.addColorStop(0, 'rgba(6,8,11,0)'); g.addColorStop(1, 'rgba(6,8,11,0.96)');
+  ctx.fillStyle = g; ctx.fillRect(0, 1300, W, H);
+  scanLine(lt, 0.3, 1.6, 200, 1400);
+  hud('04 / 07', prog(lt, 0.2, 0.6));
+  txt('ANATOMIE  /  04', 70, 1500, { font: `600 26px ${F_MONO}`, ls: 6, color: C.acc, alpha: prog(lt, 0.15, 0.8) });
+  revealText('Plan général', 66, 1590, 80, prog(lt, 0.25, 1.0), { ls: -2 });
+  const anchors = Object.entries(PRO.pts).map(([n, [px, py]]) => { const [x, y] = tr(px, py); return { n: +n, x, y }; });
+  drawBadges(PRO, anchors, lt);
+  PRO.legend.forEach((it, i) => {
+    const k = prog(lt, it.t, it.t + 0.5); if (k <= 0) return;
+    const col = i % 2, row = i / 2 | 0, x = 70 + col * 480 + (1 - eOutExpo(k)) * 40, y = PRO.legY + row * PRO.legStep;
+    ctx.save(); ctx.globalAlpha = k;
+    txt(String(it.n).padStart(2, '0'), x, y, { font: `700 26px ${F_MONO}`, color: C.acc });
+    txt(it.title, x + 54, y, { font: `700 31px ${F_TITLE}` });
+    ctx.restore();
+  });
+}
 
 // ======================================================================
 //  SCENES
@@ -569,29 +422,38 @@ function featureScene(o) {
     const st = o.src + lt * o.rate;
     const z = lerp(o.z0, o.z1, eInOut(lt / dur));
     await footage(st, z, o.fx, o.fy);
+    const sk = o.xray ? prog(lt, dur - 1.35, dur) : 0;
+    if (sk > 0) {
+      // X-ray: tint the real footage, then reveal the real part inside it
+      ctx.save(); ctx.globalCompositeOperation = 'color';
+      ctx.fillStyle = `rgba(40,150,220,${0.8 * sk})`; ctx.fillRect(0, 0, W, H); ctx.restore();
+      ctx.save(); ctx.globalAlpha = sk; grid(0.1, 60); ctx.restore();
+      const D = A3[o.xray], c = D.place;
+      const R = eOutCubic(prog(lt, dur - 1.2, dur - 0.1)) * 1150;
+      if (R > 1) {
+        ctx.save(); ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, 7); ctx.clip();
+        ctx.fillStyle = 'rgba(4,10,18,0.62)'; ctx.fillRect(0, 0, W, H);
+        draw3D(D, 0, c, { noFloor: true });
+        ctx.restore();
+        ctx.save(); ctx.strokeStyle = '#bfeeff'; ctx.lineWidth = 4; ctx.shadowColor = C.acc; ctx.shadowBlur = 24;
+        ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, 7); ctx.stroke(); ctx.restore();
+      }
+    }
     vignette(0.5); gradTop(0.55); gradBottom(0.92, 0.55);
     hud(o.chapter, prog(lt, 0.1, 0.5));
-    // kicker
     const ky = 1440;
     const kk = prog(lt, 0.2, 0.7);
+    ctx.save(); ctx.globalAlpha = 1 - sk * 0.6;
     ctx.save(); ctx.fillStyle = C.acc; ctx.fillRect(70, ky - 22, 60 * eOutExpo(kk), 4); ctx.restore();
     txt(o.kicker, 150, ky - 10, { font: `600 26px ${F_MONO}`, ls: 6, color: C.acc, alpha: kk });
     let y = ky + 108;
     o.title.forEach((line, i) => { revealText(line, 64, y, 104, prog(lt, 0.35 + i * 0.12, 1.1 + i * 0.12), { ls: -2 }); y += 108; });
     txt(o.sub, 70, y - 30, { font: `400 34px ${F_BODY}`, color: 'rgba(242,245,248,0.82)', alpha: prog(lt, 0.8, 1.4) });
-    // scan / x-ray pre-transition
-    if (o.scan) {
-      const sk = prog(lt, dur - 0.9, dur);
-      if (sk > 0) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'color';
-        ctx.fillStyle = `rgba(40,150,220,${0.85 * sk})`; ctx.fillRect(0, 0, W, H);
-        ctx.restore();
-        ctx.save(); ctx.globalAlpha = sk; grid(0.12, 60); ctx.restore();
-        scanLine(lt, dur - 0.9, dur - 0.05, 200, H - 200);
-        const blink = Math.floor(lt * 8) % 2 ? 1 : 0.4;
-        txt('◉ ANALYSE  ' + o.scan, W / 2, 330, { font: `700 30px ${F_MONO}`, ls: 6, align: 'center', color: '#bfeeff', alpha: sk * blink });
-      }
+    ctx.restore();
+    if (sk > 0) {
+      scanLine(lt, dur - 1.3, dur - 0.1, 200, H - 200);
+      const blink = Math.floor(lt * 8) % 2 ? 1 : 0.4;
+      txt('◉ RAYONS X  —  ' + o.scan, W / 2, 330, { font: `700 30px ${F_MONO}`, ls: 6, align: 'center', color: '#bfeeff', alpha: Math.min(1, sk * 3) * blink });
     }
   };
 }
@@ -746,16 +608,16 @@ async function outroScene(lt, dur) {
 const SCENES = [
   { a: 0, b: 3, fn: introScene },
   { a: 3, b: 8, fn: heroScene },
-  { a: 8, b: 12, fn: featureScene({ src: 5.4, rate: 1.0, z0: 1.0, z1: 1.45, fx: 0.42, fy: 0.78, chapter: '01 / 07', kicker: 'ÉCLAIRAGE', title: ['SIGNATURE', 'LED'], sub: 'Optiques avec feux de jour à LED', scan: 'OPTIQUE' }) },
-  { a: 12, b: 18.5, fn: anatScene(HEAD, '01', 'Optique LED', 'Bloc optique avant — vue éclatée', '01 / 07') },
-  { a: 18.5, b: 22.5, fn: featureScene({ src: 26.9, rate: 0.68, z0: 1.05, z1: 1.5, fx: 0.62, fy: 0.62, chapter: '02 / 07', kicker: 'SOUS LE CAPOT', title: ['MOTEUR', 'TDI'], sub: 'Turbo Diesel à injection directe', scan: 'MOTEUR' }) },
-  { a: 22.5, b: 31, fn: anatScene(ENG, '02', 'Moteur TDI', 'Turbo Diesel Injection — 4 cylindres', '02 / 07') },
-  { a: 31, b: 35, fn: featureScene({ src: 17.0, rate: 0.75, z0: 1.05, z1: 1.55, fx: 0.45, fy: 0.78, chapter: '03 / 07', kicker: 'ROUES & FREINAGE', title: ['JANTES', 'ALLIAGE'], sub: 'Bi-ton diamantées — freins à disque', scan: 'FREINAGE' }) },
-  { a: 35, b: 42, fn: anatScene(BRK, '03', 'Freinage', 'Disque ventilé, étrier, plaquettes, ABS', '03 / 07') },
-  { a: 42, b: 46, fn: featureScene({ src: 23.0, rate: 0.85, z0: 1.0, z1: 1.25, fx: 0.5, fy: 0.55, chapter: '04 / 07', kicker: 'POLYVALENCE', title: ['PENSÉ POUR', 'LA VIE'], sub: 'Porte coulissante • vitres surteintées', scan: 'CARROSSERIE' }) },
-  { a: 46, b: 53, fn: anatScene(PRO, '04', 'Plan général', 'Équipements extérieurs — profil', '04 / 07') },
+  { a: 8, b: 12, fn: featureScene({ src: 6.0, rate: 0.7, z0: 1.0, z1: 1.9, fx: 0.45, fy: 0.72, chapter: '01 / 07', kicker: 'ÉCLAIRAGE', title: ['SIGNATURE', 'LED'], sub: 'Optiques avec feux de jour à LED', scan: 'OPTIQUE', xray: 'head' }) },
+  { a: 12, b: 18.5, fn: anat3dScene(A3.head, '01', 'Optique LED', 'Bloc optique avant — vue éclatée', '01 / 07') },
+  { a: 18.5, b: 22.5, fn: featureScene({ src: 4.6, rate: 0.5, z0: 1.0, z1: 1.3, fx: 0.68, fy: 0.40, chapter: '02 / 07', kicker: 'SOUS LE CAPOT', title: ['MOTEUR', 'TDI'], sub: 'Turbo Diesel à injection directe', scan: 'MOTEUR', xray: 'engine' }) },
+  { a: 22.5, b: 31, fn: anat3dScene(A3.engine, '02', 'Moteur TDI', 'Turbo Diesel 4 cylindres — vue en coupe', '02 / 07') },
+  { a: 31, b: 35, fn: featureScene({ src: 16.2, rate: 0.7, z0: 1.0, z1: 1.6, fx: 0.61, fy: 0.72, chapter: '03 / 07', kicker: 'ROUES & FREINAGE', title: ['JANTES', 'ALLIAGE'], sub: 'Bi-ton diamantées — freins à disque', scan: 'FREINAGE', xray: 'brake' }) },
+  { a: 35, b: 42, fn: anat3dScene(A3.brake, '03', 'Freinage', 'Disque ventilé, étrier, plaquettes, ABS', '03 / 07') },
+  { a: 42, b: 46, fn: featureScene({ src: 28.3, rate: 0.675, z0: 1.15, z1: 1.0, fx: 0.5, fy: 0.5, chapter: '04 / 07', kicker: 'POLYVALENCE', title: ['PENSÉ POUR', 'LA VIE'], sub: 'Porte coulissante • vitres surteintées' }) },
+  { a: 46, b: 53, fn: proScene },
   { a: 53, b: 56, fn: featureScene({ src: 14.0, rate: 0.8, z0: 1.0, z1: 1.3, fx: 0.55, fy: 0.62, chapter: '05 / 07', kicker: 'ARRIÈRE', title: ['HAYON &', 'ATTELAGE'], sub: 'Grand coffre, prêt à tracter' }) },
-  { a: 56, b: 59, fn: featureScene({ src: 30.0, rate: 0.75, z0: 1.0, z1: 1.3, fx: 0.62, fy: 0.42, chapter: '06 / 07', kicker: 'FINITIONS', title: ['DÉTAILS', 'CHROMÉS'], sub: 'Rétroviseurs chromés • barres de toit' }) },
+  { a: 56, b: 59, fn: featureScene({ src: 20.0, rate: 0.73, z0: 1.0, z1: 1.35, fx: 0.2, fy: 0.35, chapter: '06 / 07', kicker: 'FINITIONS', title: ['DÉTAILS', 'CHROMÉS'], sub: 'Rétroviseurs chromés • poignées ton caisse' }) },
   { a: 59, b: 65, fn: checklistScene },
   { a: 65, b: END, fn: outroScene },
 ];
@@ -833,6 +695,7 @@ window.ready = (async () => {
   await document.fonts.load(`400 40px "Inter"`);
   await document.fonts.load(`600 40px "Inter"`);
   await document.fonts.load(`600 40px "JetBrains Mono"`);
+  A3D.init();
   return true;
 })();
 window.END = END; window.BOOMS = BOOMS; window.SOFTS = SOFTS;

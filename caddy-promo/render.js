@@ -8,7 +8,7 @@ const fs = require('fs');
 
 (async () => {
   const [mode, srcDir, out, ...rest] = process.argv.slice(2);
-  const browser = await chromium.launch({ args: ['--allow-file-access-from-files', '--disable-web-security'] });
+  const browser = await chromium.launch({ args: ['--allow-file-access-from-files', '--disable-web-security', '--enable-unsafe-swiftshader'] });
   const page = await browser.newPage({ viewport: { width: 1080, height: 1920 } });
   page.on('console', m => console.log('[page]', m.text()));
   page.on('pageerror', e => console.error('[pageerror]', e));
