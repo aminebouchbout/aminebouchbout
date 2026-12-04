@@ -366,17 +366,26 @@
    "duration": 4.2,
    "titles": [
     {
+     "type": "image",
+     "file": "rushes/logo_lion.png",
+     "x": 0.5,
+     "y": 0.36,
+     "width": 0.42,
+     "start": 0.1
+    },
+    {
      "kicker": "À VENDRE",
      "text": "PEUGEOT 308",
      "size": 62,
      "sub": "Prix & infos en message privé",
-     "start": 0.15
+     "start": 0.5,
+     "y": 0.62
     }
    ],
    "bg_file": "rushes/hd/v3_avant_phares.mp4",
    "bg_in": 0.0,
    "bg_speed": 0.3,
-   "bg_dim": -0.26,
+   "bg_dim": -0.36,
    "bg_blur": 14
   }
  ]
