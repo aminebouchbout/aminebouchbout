@@ -3,55 +3,48 @@
 Moteur de montage cinématique — Peugeot 308 (pub de vente).
 
 Lit un fichier montage (JSON) qui décrit les plans, et produit une vidéo :
-  - upscaling (lanczos) + débruitage + netteté
+  - stabilisation, ralentis (avec interpolation d'images), recadrage
   - étalonnage "cinéma" (ombres froides / hautes lumières chaudes, contraste, grain, vignette)
   - bandes cinéma 2.39:1 (en 16:9)
-  - textes animés : titres + "callouts" HUD (point + trait + étiquette) sur les équipements
-  - ralentis, stabilisation, transitions, musique
+  - textes animés : titres, fiche technique, "callouts" HUD (point + trait + étiquette)
+    qui SUIVENT l'objet filmé (suivi de mouvement OpenCV) quand "track": true
+  - transitions, musique
 
 Usage :
-  python3 build.py montage.json                 # 1080p (aperçu rapide)
-  python3 build.py montage.json --res 4k        # final 4K
-  python3 build.py montage.json --format 9:16   # version Reels / Stories / TikTok
+  python3 build.py montage.json                 # rendu au format du montage, 1080p
+  python3 build.py montage.json --res 4k
+  python3 build.py montage.json --only 3 --keep  # un seul plan, garde les fichiers de travail
 """
 import argparse, json, math, os, shutil, subprocess, sys, tempfile
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
-HERE = os.path.dirname(os.path.abspath(__file__))
 FONT_DIR = "/usr/share/fonts/opentype/inter"
 F_BOLD = f"{FONT_DIR}/InterDisplay-Bold.otf"
 F_SEMI = f"{FONT_DIR}/InterDisplay-SemiBold.otf"
 F_LIGHT = f"{FONT_DIR}/InterDisplay-Light.otf"
 F_THIN = f"{FONT_DIR}/InterDisplay-ExtraLight.otf"
 FPS = 30
+SS = 2  # supersampling (anti-crénelage des traits)
 
 # ---------------------------------------------------------------- utils
-def run(cmd, quiet=True):
-    if not quiet:
-        print(" ".join(cmd))
+def run(cmd):
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         sys.stderr.write(r.stderr[-4000:])
-        raise SystemExit(f"ffmpeg a échoué : {' '.join(cmd[:6])} …")
+        raise SystemExit(f"ffmpeg a échoué : {' '.join(cmd[:8])} …")
     return r.stdout
 
 def probe(path):
-    out = run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", path])
-    d = json.loads(out)
+    d = json.loads(run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", path]))
     v = next(s for s in d["streams"] if s["codec_type"] == "video")
-    has_audio = any(s["codec_type"] == "audio" for s in d["streams"])
     w, h = int(v["width"]), int(v["height"])
-    rot = 0
     for sd in v.get("side_data_list", []) or []:
-        if "rotation" in sd:
-            rot = int(sd["rotation"])
-    if abs(rot) in (90, 270):
-        w, h = h, w
-    num, den = v.get("avg_frame_rate", "30/1").split("/")
-    fps = float(num) / float(den) if float(den) else 30.0
-    return dict(w=w, h=h, fps=fps, dur=float(d["format"]["duration"]), audio=has_audio)
+        if abs(int(sd.get("rotation", 0))) in (90, 270):
+            w, h = h, w
+    return dict(w=w, h=h, dur=float(d["format"]["duration"]),
+                audio=any(s["codec_type"] == "audio" for s in d["streams"]))
 
-def ease(x):  # easeOutCubic
+def ease(x):
     x = max(0.0, min(1.0, x))
     return 1 - (1 - x) ** 3
 
@@ -60,12 +53,10 @@ def phase(t, a, b):
 
 def hexrgb(c, a=255):
     c = c.lstrip("#")
-    return (int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16), a)
+    return (int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16), max(0, min(255, int(a))))
 
 def tracked_size(font, text, track):
-    w = 0
-    for i, ch in enumerate(text):
-        w += font.getlength(ch) + (track if i < len(text) - 1 else 0)
+    w = sum(font.getlength(ch) for ch in text) + track * max(0, len(text) - 1)
     asc, desc = font.getmetrics()
     return w, asc + desc
 
@@ -75,160 +66,231 @@ def draw_tracked(d, xy, text, font, fill, track):
         d.text((x, y), ch, font=font, fill=fill)
         x += font.getlength(ch) + track
 
-# ---------------------------------------------------------------- graphics (Pillow, supersampled)
-SS = 2  # supersampling pour l'anti-crénelage
-
 class Theme:
     def __init__(self, t):
         self.white = t.get("text", "#FFFFFF")
         self.accent = t.get("accent", "#2E9BFF")
-        self.dim = t.get("dim", "#C9CED6")
+        self.dim = t.get("dim", "#D5DAE1")
 
-def render_callout_frames(outdir, W, H, c, dur, theme):
-    """Callout HUD : anneau pulsé sur le point, trait diagonal + horizontal, étiquette."""
-    s = H / 1080.0
-    ax, ay = c["x"] * W, c["y"] * H
-    side = c.get("side") or ("right" if c["x"] < 0.55 else "left")
-    up = c.get("dir", "up") == "up"
-    diag = 60 * s
-    hlen = c.get("line", 260) * s
-    ex = ax + (diag if side == "right" else -diag)
-    ey = ay + (-diag if up else diag)
-    hx = ex + (hlen if side == "right" else -hlen)
+def save_layer(img_ss, W, H, path, shadow=True):
+    """Réduit la zone utile du calque supersamplé, ajoute une ombre douce, enregistre en plein cadre."""
+    out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    bb = img_ss.getbbox()
+    if bb:
+        x0, y0 = max(0, bb[0] // SS * SS - 24 * SS), max(0, bb[1] // SS * SS - 24 * SS)
+        x1, y1 = min(W * SS, bb[2] + 24 * SS), min(H * SS, bb[3] + 24 * SS)
+        crop = img_ss.crop((x0, y0, x1, y1)).resize(((x1 - x0) // SS, (y1 - y0) // SS), Image.LANCZOS)
+        if shadow:
+            a = crop.getchannel("A").filter(ImageFilter.GaussianBlur(6))
+            sh = Image.new("RGBA", crop.size, (0, 0, 0, 0))
+            sh.putalpha(a.point(lambda v: int(v * 0.55)))
+            out.alpha_composite(sh, (x0 // SS, y0 // SS + 2))
+        out.alpha_composite(crop, (x0 // SS, y0 // SS))
+    out.save(path, compress_level=1)
 
+# ---------------------------------------------------------------- tracking
+def track_point(video, t0, x, y, dur, W, H):
+    """Suit un point (coordonnées normalisées à t0) image par image. Renvoie [(x,y)] normalisés."""
+    import cv2, numpy as np
+    cap = cv2.VideoCapture(video)
+    cap.set(cv2.CAP_PROP_POS_FRAMES, int(round(t0 * FPS)))
+    sc = 540.0 / W
+    ok, fr = cap.read()
+    if not ok:
+        return [(x, y)] * int(round(dur * FPS))
+    prev = cv2.cvtColor(cv2.resize(fr, None, fx=sc, fy=sc), cv2.COLOR_BGR2GRAY)
+    px, py = x * W * sc, y * H * sc
+    R = 70
+
+    def feats(img, px, py):
+        m = np.zeros_like(img)
+        cv2.circle(m, (int(px), int(py)), R, 255, -1)
+        p = cv2.goodFeaturesToTrack(img, 60, 0.01, 4, mask=m)
+        return p
+
+    pts = feats(prev, px, py)
+    path = [(px, py)]
+    n = int(round(dur * FPS))
+    for _ in range(n - 1):
+        ok, fr = cap.read()
+        if not ok:
+            path.append(path[-1]); continue
+        cur = cv2.cvtColor(cv2.resize(fr, None, fx=sc, fy=sc), cv2.COLOR_BGR2GRAY)
+        if pts is not None and len(pts) >= 4:
+            nxt, st, _ = cv2.calcOpticalFlowPyrLK(prev, cur, pts, None, winSize=(21, 21), maxLevel=3)
+            good = st.reshape(-1) == 1
+            if good.sum() >= 3:
+                dxy = np.median((nxt[good] - pts[good]).reshape(-1, 2), axis=0)
+                px, py = px + dxy[0], py + dxy[1]
+                pts = nxt[good].reshape(-1, 1, 2)
+        if pts is None or len(pts) < 12:
+            pts = feats(cur, px, py)
+        prev = cur
+        path.append((px, py))
+    cap.release()
+    # lissage (moyenne glissante centrée)
+    k = 4
+    sm = []
+    for i in range(len(path)):
+        a, b = max(0, i - k), min(len(path), i + k + 1)
+        sm.append((sum(p[0] for p in path[a:b]) / (b - a) / sc / W,
+                   sum(p[1] for p in path[a:b]) / (b - a) / sc / H))
+    return sm
+
+# ---------------------------------------------------------------- graphics
+def render_callout(outdir, W, H, c, dur, theme, ui, path=None):
+    s = min(W, H) / 1080.0 * ui
+    n = int(round(dur * FPS))
+    if path is None:
+        path = [(c["x"], c["y"])] * n
     f_lab = ImageFont.truetype(F_BOLD, int(30 * s * SS))
     f_sub = ImageFont.truetype(F_LIGHT, int(24 * s * SS))
-    label, sub = c.get("label", "").upper(), c.get("sub", "")
-    tw, th = tracked_size(f_lab, label, 4 * s * SS)
-    sw, sh = tracked_size(f_sub, sub, 1 * s * SS) if sub else (0, 0)
-    tw, th, sw, sh = tw / SS, th / SS, sw / SS, sh / SS
-    textw = max(tw, sw, hlen - 10 * s)
-
-    # bounding box (en coordonnées image)
-    pad = 40 * s
-    xs = [ax, ex, hx]
-    tx0 = min(ex, hx) if side == "right" else min(hx, ex)
-    lx = (ex + 8 * s) if side == "right" else (hx + 8 * s)
-    if side == "left":
-        lx = hx + 8 * s
-    xs += [lx, lx + textw]
-    ys = [ay, ey, ey - th - 14 * s, ey + 14 * s + sh]
-    x0, x1 = int(max(0, min(xs) - pad)), int(min(W, max(xs) + pad))
-    y0, y1 = int(max(0, min(ys) - pad)), int(min(H, max(ys) + pad))
-    bw, bh = x1 - x0, y1 - y0
-    n = int(round(dur * FPS))
+    label, sub = c.get("label", ""), c.get("sub", "")
+    tw, th = [v / SS for v in tracked_size(f_lab, label, 4 * s * SS)]
+    sw, sh = [v / SS for v in tracked_size(f_sub, sub, 1 * s * SS)] if sub else (0, 0)
+    diag = c.get("diag", 60) * s
+    hlen = max(c.get("line", 200) * s, max(tw, sw) + 12 * s)
+    up = c.get("dir", "up") == "up"
+    # côté : choisi pour que l'étiquette tienne dans le cadre
+    ax0 = path[0][0] * W
+    side = c.get("side")
+    if not side:
+        side = "right" if ax0 + diag + hlen < W - 30 * s else "left"
     out_start = dur - 0.45
     for i in range(n):
         t = i / FPS
-        img = Image.new("RGBA", (bw * SS, bh * SS), (0, 0, 0, 0))
+        ax, ay = path[min(i, len(path) - 1)][0] * W, path[min(i, len(path) - 1)][1] * H
+        ex = ax + (diag if side == "right" else -diag)
+        ey = ay + (-diag if up else diag)
+        hx = ex + (hlen if side == "right" else -hlen)
+        img = Image.new("RGBA", (W * SS, H * SS), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
-        P = lambda x, y: ((x - x0) * SS, (y - y0) * SS)
-        g = 1.0 - phase(t, out_start, dur)          # fondu de sortie global
-        a = lambda v: int(255 * v * g)
-        lw = max(2, int(2.2 * s * SS))
-        # anneau + point
+        P = lambda x, y: (x * SS, y * SS)
+        g = 1.0 - phase(t, out_start, dur)
+        A = lambda v: 255 * v * g
+        lw = max(2, int(2.4 * s * SS))
         pr = phase(t, 0.0, 0.35)
-        r = (14 * s) * pr
-        cx, cy = P(ax, ay)
         if pr > 0:
-            d.ellipse([cx - r * SS, cy - r * SS, cx + r * SS, cy + r * SS], outline=hexrgb(theme.white, a(0.95)), width=lw)
-            rd = 4.5 * s * SS
-            d.ellipse([cx - rd, cy - rd, cx + rd, cy + rd], fill=hexrgb(theme.accent, a(1)))
-            # pulsation
+            r = 15 * s * pr * SS
+            cx, cy = P(ax, ay)
+            d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=hexrgb(theme.white, A(0.95)), width=lw)
+            rd = 5 * s * SS
+            d.ellipse([cx - rd, cy - rd, cx + rd, cy + rd], fill=hexrgb(theme.accent, A(1)))
             pp = ((t - 0.35) % 1.4) / 1.4 if t > 0.35 else 0
             if pp > 0:
-                rr = (14 + 22 * pp) * s * SS
-                d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], outline=hexrgb(theme.white, a(0.6 * (1 - pp))), width=max(1, lw // 2))
-        # trait diagonal
+                rr = (15 + 24 * pp) * s * SS
+                d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], outline=hexrgb(theme.white, A(0.6 * (1 - pp))),
+                          width=max(1, lw // 2))
         pd = phase(t, 0.2, 0.45)
         if pd > 0:
-            sx, sy = ax + (ex - ax) * (14 * s / diag / math.sqrt(2)) * 1.0, ay + (ey - ay) * (14 * s / diag / math.sqrt(2))
-            mx, my = sx + (ex - sx) * pd, sy + (ey - sy) * pd
-            d.line([P(sx, sy), P(mx, my)], fill=hexrgb(theme.white, a(0.95)), width=lw)
-        # trait horizontal
+            k = 15 * s / (diag * math.sqrt(2))
+            sx, sy = ax + (ex - ax) * k, ay + (ey - ay) * k
+            d.line([P(sx, sy), P(sx + (ex - sx) * pd, sy + (ey - sy) * pd)], fill=hexrgb(theme.white, A(0.95)), width=lw)
         ph = phase(t, 0.4, 0.8)
         if ph > 0:
-            mx = ex + (hx - ex) * ph
-            d.line([P(ex, ey), P(mx, ey)], fill=hexrgb(theme.white, a(0.95)), width=lw)
-            # petit trait d'accent
+            d.line([P(ex, ey), P(ex + (hx - ex) * ph, ey)], fill=hexrgb(theme.white, A(0.95)), width=lw)
             acc = 34 * s * ph
-            ax0 = ex if side == "right" else ex - acc
-            d.line([P(ax0, ey), P(ax0 + acc, ey)], fill=hexrgb(theme.accent, a(1)), width=lw * 2)
-        # textes
+            a0 = ex if side == "right" else ex - acc
+            d.line([P(a0, ey), P(a0 + acc, ey)], fill=hexrgb(theme.accent, A(1)), width=lw * 2)
         pt = phase(t, 0.6, 1.05)
         if pt > 0:
             off = (1 - pt) * 14 * s
-            lab_x = (ex + 6 * s) if side == "right" else (hx + 6 * s)
-            draw_tracked(d, P(lab_x, ey - th - 10 * s + off), label, f_lab, hexrgb(theme.white, a(pt)), 4 * s * SS)
+            lx = (ex + 4 * s) if side == "right" else (hx + 4 * s)
+            draw_tracked(d, P(lx, ey - th - 8 * s + off), label, f_lab, hexrgb(theme.white, A(pt)), 4 * s * SS)
             if sub:
                 ps = phase(t, 0.75, 1.2)
-                draw_tracked(d, P(lab_x, ey + 10 * s - off), sub, f_sub, hexrgb(theme.dim, a(ps)), 1 * s * SS)
-        img = img.resize((bw, bh), Image.LANCZOS)
-        img.save(os.path.join(outdir, f"{i:04d}.png"))
-    return x0, y0
+                draw_tracked(d, P(lx, ey + 10 * s - off), sub, f_sub, hexrgb(theme.dim, A(ps)), 1 * s * SS)
+        save_layer(img, W, H, os.path.join(outdir, f"{i:04d}.png"))
 
-def render_title_frames(outdir, W, H, ti, dur, theme):
-    """Titre cinéma : texte espacé qui s'ouvre (tracking) + fondu, sous-titre, filet."""
-    s = H / 1080.0
+def render_title(outdir, W, H, ti, dur, theme, ui):
+    """Titre : texte espacé qui s'ouvre + fondu, sur-titre (kicker), filet, sous-titre ; ou fiche technique."""
+    s = min(W, H) / 1080.0 * ui
+    n = int(round(dur * FPS))
+    out_start = dur - 0.6
+    if ti.get("type") == "specs":
+        return render_specs(outdir, W, H, ti, dur, theme, s)
     size = ti.get("size", 96)
     f_main = ImageFont.truetype(F_THIN if ti.get("weight", "thin") == "thin" else F_BOLD, int(size * s * SS))
     f_sub = ImageFont.truetype(F_SEMI, int(ti.get("sub_size", 26) * s * SS))
-    main, sub = ti.get("text", ""), ti.get("sub", "")
-    kicker = ti.get("kicker", "")
-    f_kick = ImageFont.truetype(F_SEMI, int(22 * s * SS))
-    pos = ti.get("pos", "center")  # center | bottom-left | top-left
-    n = int(round(dur * FPS))
-    out_start = dur - 0.6
+    f_kick = ImageFont.truetype(F_SEMI, int(ti.get("kicker_size", 22) * s * SS))
+    main, sub, kicker = ti.get("text", ""), ti.get("sub", ""), ti.get("kicker", "")
+    pos = ti.get("pos", "center")
+    centered = pos in ("center", "top", "bottom")
     for i in range(n):
         t = i / FPS
         g = 1.0 - phase(t, out_start, dur)
         img = Image.new("RGBA", (W * SS, H * SS), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
         p = phase(t, 0.0, 1.4)
-        track = (size * 0.18 + size * 0.10 * p) * s * SS
+        track = (size * ti.get("tracking", 0.18) + size * 0.08 * p) * s * SS
         mw, mh = tracked_size(f_main, main, track)
-        sw, sh = tracked_size(f_sub, sub, 8 * s * SS) if sub else (0, 0)
+        sw, _ = tracked_size(f_sub, sub, 8 * s * SS) if sub else (0, 0)
         kw, kh = tracked_size(f_kick, kicker, 6 * s * SS) if kicker else (0, 0)
-        if pos == "center":
-            mx, my = (W * SS - mw) / 2, H * SS / 2 - mh * 0.62
-        elif pos == "top-left":
-            mx, my = 140 * s * SS, H * SS * 0.20
-        else:
-            mx, my = 140 * s * SS, H * SS * 0.64
-        al = int(255 * p * g)
+        yfrac = {"center": 0.5, "top": 0.16, "bottom": 0.74, "top-left": 0.2, "bottom-left": 0.68}.get(pos, 0.5)
+        yfrac = ti.get("y", yfrac)
+        my = H * SS * yfrac - mh * 0.62
+        mx = (W * SS - mw) / 2 if centered else 90 * s * SS
         if kicker:
             pk = phase(t, 0.15, 0.9)
-            kx = (W * SS - kw) / 2 if pos == "center" else mx
-            draw_tracked(d, (kx, my - kh - 22 * s * SS), kicker, f_kick, hexrgb(theme.accent, int(255 * pk * g)), 6 * s * SS)
-        draw_tracked(d, (mx, my + (1 - p) * 18 * s * SS), main, f_main, hexrgb(theme.white, al), track)
-        # filet
+            kx = (W * SS - kw) / 2 if centered else mx
+            draw_tracked(d, (kx, my - kh - 18 * s * SS), kicker, f_kick, hexrgb(theme.accent, 255 * pk * g), 6 * s * SS)
+        draw_tracked(d, (mx, my + (1 - p) * 18 * s * SS), main, f_main, hexrgb(theme.white, 255 * p * g), track)
         pl = phase(t, 0.35, 1.2)
         if pl > 0:
-            L = (220 * s * SS) * pl
-            lx0 = (W * SS - L) / 2 if pos == "center" else mx
-            ly = my + mh + 18 * s * SS
-            d.line([(lx0, ly), (lx0 + L, ly)], fill=hexrgb(theme.accent, int(255 * g)), width=max(2, int(2 * s * SS)))
+            L = 200 * s * SS * pl
+            lx0 = (W * SS - L) / 2 if centered else mx
+            ly = my + mh + 16 * s * SS
+            d.line([(lx0, ly), (lx0 + L, ly)], fill=hexrgb(theme.accent, 255 * g), width=max(2, int(2.4 * s * SS)))
         if sub:
             ps = phase(t, 0.55, 1.4)
-            sx = (W * SS - sw) / 2 if pos == "center" else mx
-            draw_tracked(d, (sx, my + mh + 40 * s * SS), sub, f_sub, hexrgb(theme.dim, int(255 * ps * g)), 8 * s * SS)
-        # recadre sur la zone utile pour alléger l'overlay
-        img = img.resize((W, H), Image.LANCZOS)
-        img.save(os.path.join(outdir, f"{i:04d}.png"))
+            sx = (W * SS - sw) / 2 if centered else mx
+            draw_tracked(d, (sx, my + mh + 36 * s * SS), sub, f_sub, hexrgb(theme.dim, 255 * ps * g), 8 * s * SS)
+        save_layer(img, W, H, os.path.join(outdir, f"{i:04d}.png"))
+
+def render_specs(outdir, W, H, ti, dur, theme, s):
+    rows = ti["rows"]
+    f_head = ImageFont.truetype(F_SEMI, int(24 * s * SS))
+    f_lab = ImageFont.truetype(F_SEMI, int(20 * s * SS))
+    f_val = ImageFont.truetype(F_LIGHT, int(44 * s * SS))
+    n = int(round(dur * FPS))
+    out_start = dur - 0.6
+    row_h = 118 * s * SS
+    total_h = row_h * len(rows)
+    x0 = 110 * s * SS
+    y0 = H * SS * ti.get("y", 0.5) - total_h / 2
+    for i in range(n):
+        t = i / FPS
+        g = 1.0 - phase(t, out_start, dur)
+        img = Image.new("RGBA", (W * SS, H * SS), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        ph = phase(t, 0.0, 0.6)
+        draw_tracked(d, (x0, y0 - 90 * s * SS), ti.get("heading", "FICHE TECHNIQUE"), f_head,
+                     hexrgb(theme.accent, 255 * ph * g), 7 * s * SS)
+        for k, (lab, val) in enumerate(rows):
+            st = 0.3 + k * 0.22
+            pr = phase(t, st, st + 0.6)
+            if pr <= 0:
+                continue
+            y = y0 + k * row_h
+            L = (W * SS - 2 * x0) * phase(t, st, st + 0.8)
+            d.line([(x0, y), (x0 + L, y)], fill=hexrgb("#FFFFFF", 70 * g), width=max(1, int(1.2 * s * SS)))
+            off = (1 - pr) * 30 * s * SS
+            draw_tracked(d, (x0 + off, y + 14 * s * SS), lab.upper(), f_lab, hexrgb(theme.dim, 230 * pr * g), 5 * s * SS)
+            draw_tracked(d, (x0 + off, y + 42 * s * SS), val, f_val, hexrgb(theme.white, 255 * pr * g), 1 * s * SS)
+        save_layer(img, W, H, os.path.join(outdir, f"{i:04d}.png"), shadow=False)
 
 # ---------------------------------------------------------------- filters
 def grade_chain(style):
     if style == "none":
         return []
-    # Look "cinéma" : ombres teal, hautes lumières chaudes, contraste doux, légère désaturation des tons moyens
     return [
-        "eq=contrast=1.07:brightness=-0.015:saturation=1.06:gamma=0.97",
+        "eq=contrast=1.08:brightness=-0.02:saturation=1.04:gamma=0.96",
         "colorbalance=rs=-0.05:gs=-0.01:bs=0.06:rm=0.01:bm=-0.01:rh=0.05:gh=0.01:bh=-0.05",
-        "curves=master='0/0.02 0.25/0.21 0.5/0.5 0.78/0.82 1/0.97'",
+        "curves=master='0/0.02 0.25/0.20 0.5/0.49 0.78/0.81 1/0.97'",
     ]
 
 def finish_chain(W, H, letterbox, grain=True):
-    f = ["unsharp=5:5:0.55:3:3:0.0", "vignette=angle=PI/5.5"]
+    f = ["unsharp=5:5:0.45:3:3:0.0", "vignette=angle=PI/5"]
     if grain:
         f.append("noise=c0s=5:c0f=t+u")
     if letterbox:
@@ -239,115 +301,112 @@ def finish_chain(W, H, letterbox, grain=True):
 
 # ---------------------------------------------------------------- segments
 def build_segment(shot, idx, W, H, cfg, tmp, theme, letterbox):
+    base = os.path.join(tmp, f"base_{idx:02d}.mp4")
     seg = os.path.join(tmp, f"seg_{idx:02d}.mp4")
     kind = shot.get("type", "clip")
     speed = float(shot.get("speed", 1.0))
-    overlays = []   # (dir, x, y, start)
+    ui = float(cfg.get("ui_scale", 1.0))
+    enc = ["-c:v", "libx264", "-preset", cfg.get("preset", "medium"), "-crf", "14", "-pix_fmt", "yuv420p",
+           "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"]
 
-    if kind == "card":
+    # ---------- passe 1 : image de base (sans textes)
+    if kind == "card" and shot.get("bg_file"):
+        # fond = plan de la voiture, flouté et assombri, au ralenti
         dur = float(shot.get("duration", 3.5))
-        inputs = ["-f", "lavfi", "-t", f"{dur}", "-i", f"color=c={shot.get('bg', '#050608')}:s={W}x{H}:r={FPS}",
-                  "-f", "lavfi", "-t", f"{dur}", "-i", "anullsrc=r=48000:cl=stereo"]
-        vf = ["format=yuv444p"] + finish_chain(W, H, False, grain=True)
-        a_src = "1:a"
+        src = os.path.join(cfg["_base"], shot["bg_file"])
+        info = probe(src)
+        sp = float(shot.get("bg_speed", 0.35))
+        sc = max(W / info["w"], H / info["h"]) * 1.08
+        scw, sch = int(math.ceil(info["w"] * sc / 2) * 2), int(math.ceil(info["h"] * sc / 2) * 2)
+        vf = [f"setpts=PTS/{sp}", f"fps={FPS}", f"scale={scw}:{sch}:flags=lanczos",
+              f"crop={W}:{H}:(iw-{W})/2:(ih-{H})/2", f"boxblur={shot.get('bg_blur', 18)}:2",
+              f"eq=brightness={shot.get('bg_dim', -0.22)}:saturation=0.75:contrast=1.05"]
+        vf += grade_chain(cfg.get("grade", "cinema")) + finish_chain(W, H, False)
+        run(["ffmpeg", "-y", "-ss", str(shot.get("bg_in", 0)), "-i", src,
+             "-f", "lavfi", "-t", f"{dur}", "-i", "anullsrc=r=48000:cl=stereo",
+             "-vf", ",".join(vf) + ",format=yuv420p", "-map", "0:v", "-map", "1:a",
+             "-t", f"{dur}", "-r", str(FPS)] + enc + [base])
+    elif kind == "card":
+        dur = float(shot.get("duration", 3.5))
+        run(["ffmpeg", "-y", "-f", "lavfi", "-t", f"{dur}", "-i", f"color=c={shot.get('bg', '#050608')}:s={W}x{H}:r={FPS}",
+             "-f", "lavfi", "-t", f"{dur}", "-i", "anullsrc=r=48000:cl=stereo",
+             "-vf", ",".join(["format=yuv444p"] + finish_chain(W, H, False)) + ",format=yuv420p",
+             "-map", "0:v", "-map", "1:a", "-t", f"{dur}"] + enc + [base])
     else:
         src = os.path.join(cfg["_base"], shot["file"])
         info = probe(src)
         t_in = float(shot.get("in", 0))
-        t_out = float(shot.get("out", info["dur"]))
-        src_dur = t_out - t_in
+        src_dur = float(shot.get("out", info["dur"])) - t_in
         dur = src_dur / speed
-        pre = []
-        if shot.get("stabilize"):
+        vf = []
+        if shot.get("stabilize", cfg.get("stabilize", False)):
             trf = os.path.join(tmp, f"stab_{idx}.trf")
             run(["ffmpeg", "-y", "-ss", str(t_in), "-t", str(src_dur), "-i", src,
-                 "-vf", f"vidstabdetect=shakiness=6:accuracy=12:result={trf}", "-f", "null", "-"])
-            pre.append(f"vidstabtransform=input={trf}:smoothing=24:zoom=3:optzoom=0")
-        inputs = ["-ss", str(t_in), "-t", str(src_dur), "-i", src]
-        vf = list(pre)
+                 "-vf", f"vidstabdetect=shakiness=8:accuracy=15:result={trf}", "-f", "null", "-"])
+            vf.append(f"vidstabtransform=input={trf}:smoothing={shot.get('smoothing', 20)}:zoom=4:optzoom=0:interpol=bicubic")
         if speed != 1.0:
             vf.append(f"setpts=PTS/{speed}")
-            if shot.get("interpolate"):
-                vf.append(f"minterpolate=fps={FPS}:mi_mode=mci:mc_mode=aobmc:vsbmc=1")
+            if shot.get("interpolate", cfg.get("interpolate", False)):
+                vf.append(f"minterpolate=fps={FPS}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1")
         vf.append(f"fps={FPS}")
-        vf.append("hqdn3d=1.2:1.2:4:4")
-        # cadrage : remplit le cadre (cover), puis recadre selon "focus" + mouvement
+        vf.append("hqdn3d=1.0:1.0:3:3")
         zoom = float(shot.get("zoom", 1.0)) * (1.06 if shot.get("move", "none") != "none" else 1.0)
-        sw_ = info["w"]; sh_ = info["h"]
-        sc = max(W / sw_, H / sh_) * zoom
-        scw, sch = int(math.ceil(sw_ * sc / 2) * 2), int(math.ceil(sh_ * sc / 2) * 2)
+        sc = max(W / info["w"], H / info["h"]) * zoom
+        scw, sch = int(math.ceil(info["w"] * sc / 2) * 2), int(math.ceil(info["h"] * sc / 2) * 2)
         vf.append(f"scale={scw}:{sch}:flags=lanczos")
         fx, fy = shot.get("focus", [0.5, 0.5])
         cx0 = max(0, min(scw - W, fx * scw - W / 2))
         cy0 = max(0, min(sch - H, fy * sch - H / 2))
-        mv = shot.get("move", "none")
-        rngx, rngy = (scw - W), (sch - H)
+        mv, prog = shot.get("move", "none"), f"(t/{dur:.3f})"
         xe, ye = f"{cx0:.1f}", f"{cy0:.1f}"
-        prog = f"(t/{dur:.3f})"
-        if mv == "left":
-            xe = f"{rngx}*(1-{prog})"
-        elif mv == "right":
-            xe = f"{rngx}*{prog}"
-        elif mv == "up":
-            ye = f"{rngy}*(1-{prog})"
-        elif mv == "down":
-            ye = f"{rngy}*{prog}"
+        if mv == "left":  xe = f"{scw - W}*(1-{prog})"
+        if mv == "right": xe = f"{scw - W}*{prog}"
+        if mv == "up":    ye = f"{sch - H}*(1-{prog})"
+        if mv == "down":  ye = f"{sch - H}*{prog}"
         vf.append(f"crop={W}:{H}:{xe}:{ye}")
         vf += grade_chain(cfg.get("grade", "cinema"))
         vf += finish_chain(W, H, letterbox)
-        # coordonnées callout : source normalisée -> cadre de sortie (à t=0)
-        def map_pt(x, y):
-            return ((x * scw - cx0) / W, (y * sch - cy0) / H)
+        if shot.get("fade_in"):
+            vf.append(f"fade=t=in:d={shot['fade_in']}")
+        inputs = ["-ss", str(t_in), "-t", str(src_dur), "-i", src]
         if info["audio"] and shot.get("audio", False):
-            vol = shot.get("audio_volume", 1.0)
-            a_filter = f"atempo={max(0.5, speed)}," if speed != 1.0 else ""
-            a_src = None
-            a_chain = f"[0:a]{a_filter}volume={vol},aresample=48000,aformat=channel_layouts=stereo[a]"
+            af = (f"atempo={max(0.5, speed)}," if speed != 1.0 else "") + f"volume={shot.get('audio_volume', 1.0)}"
+            amap = ["-map", "0:a", "-af", af]
         else:
             inputs += ["-f", "lavfi", "-t", f"{dur}", "-i", "anullsrc=r=48000:cl=stereo"]
-            a_src = "1:a"
-        shot["_map"] = map_pt
+            amap = ["-map", "1:a"]
+        run(["ffmpeg", "-y"] + inputs + ["-vf", ",".join(vf) + ",format=yuv420p", "-map", "0:v"] + amap +
+            ["-t", f"{dur:.3f}", "-r", str(FPS)] + enc + [base])
 
-    # overlays graphiques
+    # ---------- passe 2 : textes animés
+    overlays = []
     for k, ti in enumerate(shot.get("titles", [])):
-        d0 = float(ti.get("start", 0.3)); dd = float(ti.get("duration", dur - d0 - 0.2))
+        d0 = float(ti.get("start", 0.3)); dd = float(ti.get("duration", dur - d0 - 0.1))
         od = os.path.join(tmp, f"t{idx}_{k}"); os.makedirs(od)
-        render_title_frames(od, W, H, ti, dd, theme)
-        overlays.append((od, 0, 0, d0))
+        render_title(od, W, H, ti, dd, theme, ui)
+        overlays.append((od, d0))
     for k, c in enumerate(shot.get("callouts", [])):
-        c = dict(c)
-        if "_map" in shot:
-            c["x"], c["y"] = shot["_map"](c["x"], c["y"])
-        d0 = float(c.get("start", 0.4)); dd = float(c.get("duration", dur - d0 - 0.15))
+        d0 = float(c.get("start", 0.4)); dd = float(c.get("duration", dur - d0 - 0.1))
+        path = track_point(base, d0, c["x"], c["y"], dd, W, H) if c.get("track") else None
         od = os.path.join(tmp, f"c{idx}_{k}"); os.makedirs(od)
-        x0, y0 = render_callout_frames(od, W, H, c, dd, theme)
-        overlays.append((od, x0, y0, d0))
-
-    n_in = 2 if (kind == "card" or a_src) else 1
-    fc = [f"[0:v]{','.join(vf)},format=yuv420p[v0]"]
-    last = "v0"
-    for j, (od, x, y, st) in enumerate(overlays):
+        render_callout(od, W, H, c, dd, theme, ui, path)
+        overlays.append((od, d0))
+    if not overlays:
+        os.replace(base, seg)
+        return seg, dur
+    inputs, fc, last = ["-i", base], [], "0:v"
+    for j, (od, st) in enumerate(overlays):
         inputs += ["-framerate", str(FPS), "-i", os.path.join(od, "%04d.png")]
-        ii = n_in + j
-        fc.append(f"[{ii}:v]format=rgba,setpts=PTS+{st}/TB[o{j}]")
-        fc.append(f"[{last}][o{j}]overlay={x}:{y}:eof_action=pass:format=auto[v{j+1}]")
+        fc.append(f"[{j+1}:v]format=rgba,setpts=PTS+{st}/TB[o{j}]")
+        fc.append(f"[{last}][o{j}]overlay=0:0:eof_action=pass:format=auto[v{j+1}]")
         last = f"v{j+1}"
-    if kind != "card" and not a_src:
-        fc.append(a_chain)
-        amap = "[a]"
-    else:
-        amap = a_src
-    cmd = ["ffmpeg", "-y", "-hide_banner"] + inputs + [
-        "-filter_complex", ";".join(fc), "-map", f"[{last}]", "-map", amap,
-        "-t", f"{dur:.3f}", "-r", str(FPS),
-        "-c:v", "libx264", "-preset", cfg.get("preset", "medium"), "-crf", "14", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", seg]
-    run(cmd)
+    run(["ffmpeg", "-y"] + inputs + ["-filter_complex", ";".join(fc), "-map", f"[{last}]", "-map", "0:a",
+         "-c:v", "libx264", "-preset", cfg.get("preset", "medium"), "-crf", "14", "-pix_fmt", "yuv420p",
+         "-c:a", "copy", seg])
     return seg, dur
 
 # ---------------------------------------------------------------- assemble
-def assemble(segs, shots, out, cfg, W, H):
-    tmp_out = out
+def assemble(segs, shots, out, cfg):
     inputs, fc = [], []
     for s, _ in segs:
         inputs += ["-i", s]
@@ -366,66 +425,56 @@ def assemble(segs, shots, out, cfg, W, H):
     total = offset
     music = cfg.get("music")
     if music and os.path.exists(os.path.join(cfg["_base"], music)):
-        inputs += ["-stream_loop", "-1", "-i", os.path.join(cfg["_base"], music)]
-        mi = len(segs)
-        mv = cfg.get("music_volume", 0.9)
-        fc.append(f"[{mi}:a]atrim=0:{total:.3f},asetpts=PTS-STARTPTS,volume={mv},"
-                  f"afade=t=in:d=1.5,afade=t=out:st={max(0, total-3):.3f}:d=3,aresample=48000[mus]")
-        fc.append(f"[{la}][mus]amix=inputs=2:normalize=0:duration=first[afin]")
+        inputs += ["-stream_loop", "-1", "-ss", str(cfg.get("music_start", 0)), "-i", os.path.join(cfg["_base"], music)]
+        fc.append(f"[{len(segs)}:a]atrim=0:{total:.3f},asetpts=PTS-STARTPTS,volume={cfg.get('music_volume', 0.9)},"
+                  f"afade=t=in:d=0.5,afade=t=out:st={max(0, total - 2.5):.3f}:d=2.5,aresample=48000[mus]")
+        fc.append(f"[{la}][mus]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95[afin]")
         la = "afin"
-    fc.append(f"[{lv}]fade=t=in:d=0.8,fade=t=out:st={max(0,total-1.0):.3f}:d=1.0[vfin]")
-    m = lambda x: f"[{x}]" if ":" not in x else x
-    cmd = ["ffmpeg", "-y", "-hide_banner"] + inputs + [
-        "-filter_complex", ";".join(fc), "-map", "[vfin]", "-map", m(la),
-        "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-pix_fmt", "yuv420p",
-        "-profile:v", "high", "-movflags", "+faststart",
-        "-c:a", "aac", "-b:a", "256k", tmp_out]
-    run(cmd)
+    fc.append(f"[{lv}]fade=t=in:d=0.6,fade=t=out:st={max(0, total - 0.8):.3f}:d=0.8[vfin]")
+    amap = f"[{la}]" if ":" not in la else la
+    run(["ffmpeg", "-y"] + inputs + ["-filter_complex", ";".join(fc), "-map", "[vfin]", "-map", amap,
+         "-c:v", "libx264", "-preset", "slow", "-crf", "17", "-pix_fmt", "yuv420p", "-profile:v", "high",
+         "-movflags", "+faststart", "-c:a", "aac", "-b:a", "256k", out])
     return total
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("montage")
     ap.add_argument("--res", default="1080", choices=["720", "1080", "1440", "4k"])
-    ap.add_argument("--format", default=None, choices=["16:9", "9:16", "1:1"])
+    ap.add_argument("--format", default=None, choices=["16:9", "9:16", "1:1", "4:5"])
     ap.add_argument("--out", default=None)
     ap.add_argument("--only", default=None, help="indices de plans, ex: 0,3")
+    ap.add_argument("--keep", action="store_true", help="garde les fichiers de travail")
     args = ap.parse_args()
 
     cfg = json.load(open(args.montage))
     cfg["_base"] = os.path.dirname(os.path.abspath(args.montage))
     fmt = args.format or cfg.get("format", "16:9")
     short = {"720": 720, "1080": 1080, "1440": 1440, "4k": 2160}[args.res]
-    if fmt == "16:9":
-        W, H = short * 16 // 9, short
-    elif fmt == "9:16":
-        W, H = short, short * 16 // 9
-    else:
-        W, H = short, short
+    W, H = {"16:9": (short * 16 // 9, short), "9:16": (short, short * 16 // 9),
+            "1:1": (short, short), "4:5": (short, short * 5 // 4)}[fmt]
     letterbox = cfg.get("letterbox", True) and fmt == "16:9"
     theme = Theme(cfg.get("theme", {}))
-
     shots = cfg["shots"]
-    if fmt != "16:9":
-        shots = [dict(s, **s.get("vertical", {})) for s in shots]
     if args.only:
-        keep = [int(x) for x in args.only.split(",")]
-        shots = [shots[i] for i in keep]
-
+        shots = [shots[int(i)] for i in args.only.split(",")]
     out = args.out or os.path.join(cfg["_base"], "output",
-                                   f"{cfg.get('name','pub')}_{fmt.replace(':','x')}_{args.res}.mp4")
+                                   f"{cfg.get('name', 'pub')}_{fmt.replace(':', 'x')}_{args.res}.mp4")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     tmp = tempfile.mkdtemp(prefix="pub308_")
     try:
         segs = []
         for i, sh in enumerate(shots):
-            print(f"  plan {i+1}/{len(shots)} : {sh.get('name', sh.get('file', sh.get('type')))}", flush=True)
+            print(f"  plan {i + 1}/{len(shots)} : {sh.get('name', sh.get('file', sh.get('type')))}", flush=True)
             segs.append(build_segment(dict(sh), i, W, H, cfg, tmp, theme, letterbox))
         print("  assemblage + musique…", flush=True)
-        total = assemble(segs, shots, out, cfg, W, H)
+        total = assemble(segs, shots, out, cfg)
         print(f"OK → {out}  ({total:.1f} s, {W}x{H})")
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        if args.keep:
+            print("fichiers de travail :", tmp)
+        else:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 if __name__ == "__main__":
     main()

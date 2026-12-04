@@ -62,7 +62,22 @@ Sources : AutoScout24 (fiches 1.6 BlueHDi 120 ch EAT6 / BVM6, GT Line STT), Auto
 - Garde l'objet **immobile 2–3 s** au centre (phare, caméra, moteur) : c'est là que le texte s'affiche.
 - Un fichier par plan, nommé comme dans le tableau (ex. `07_moteur.mp4`) — sinon je les renomme.
 
-## 4. Fabriquer la vidéo
+## 4. Version actuelle (tes 3 vidéos Messenger)
+
+Les 3 vidéos reçues sont verticales et très compressées (368×654). Chaîne utilisée :
+1. `upscale.py` : upscaling IA Real-ESRGAN (realesr-general-x4v3) → 1080×1920, dans `rushes/hd/`
+2. `build.py montage.json` : stabilisation, ralentis interpolés, étalonnage, textes HUD suivis
+   (OpenCV), musique ElevenLabs 100 BPM, coupes calées sur le tempo, feux arrière sur le « drop ».
+
+Plans : intro → face avant « Élégance » → capot **MOTEUR 1.6 HDi** → **FEUX LED** → **JANTES ALLIAGE**
+→ profil « 5 portes » → **FEUX ARRIÈRE LED** → **CAMÉRA DE RECUL** + **RADARS DE RECUL** + **ATTELAGE**
+→ 3/4 arrière « 308 » → fiche technique → fin « À VENDRE ».
+
+```bash
+python3 upscale.py rushes/v1_avant_cote.mp4 rushes/hd/v1_avant_cote.mp4 --weights realesr-general-x4v3.pth
+```
+
+## 5. Fabriquer la vidéo
 
 ```bash
 python3 build.py montage.json                  # aperçu 1080p
