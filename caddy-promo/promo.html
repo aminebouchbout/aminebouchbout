@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+html,body{margin:0;background:#000}
+canvas{display:block}
+</style></head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<svg id="meas" width="0" height="0" style="position:absolute"></svg>
+<script>
+// ======================================================================
+//  VW CADDY — vidéo de vente verticale 1080x1920 @30fps
+//  render(t) dessine l'image à l'instant t (secondes).
+// ======================================================================
+const W = 1080, H = 1920;
+const SRC_DIR = window.SRC_DIR || 'src/';
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+
+const C = {
+  bg: '#05080c', ink: '#f2f5f8', mute: '#8b98a8', acc: '#3ec5ff',
+  acc2: '#ffb547', red: '#ff4b4b', dim: 'rgba(62,197,255,0.14)'
+};
+const F_TITLE = '"Inter Display", "Inter", sans-serif';
+const F_BODY = '"Inter", sans-serif';
+const F_MONO = '"JetBrains Mono", monospace';
+
+// ---------------------------------------------------------------- utils
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const lerp = (a, b, k) => a + (b - a) * k;
+const eOutCubic = k => 1 - Math.pow(1 - k, 3);
+const eInOut = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+const eOutExpo = k => k >= 1 ? 1 : 1 - Math.pow(2, -10 * k);
+const eOutBack = k => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); };
+function rnd(seed) { const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); }
+
+// ------------------------------------------------------- frame loading
+const cache = new Map();
+function srcIndex(st) { return Math.max(1, Math.min(969, Math.floor(st * 30) + 1)); }
+function loadFrame(i) {
+  if (cache.has(i)) return cache.get(i);
+  const p = new Promise((res, rej) => {
+    const im = new Image();
+    im.onload = () => res(im); im.onerror = rej;
+    im.src = SRC_DIR + 's_' + String(i).padStart(4, '0') + '.jpg';
+  });
+  cache.set(i, p);
+  if (cache.size > 40) { const k = cache.keys().next().value; cache.delete(k); }
+  return p;
+}
+
+// ---------------------------------------------------------- path length
+const svgNS = 'http://www.w3.org/2000/svg';
+const meas = document.getElementById('meas');
+function plen(d) {
+  const p = document.createElementNS(svgNS, 'path');
+  p.setAttribute('d', d); meas.appendChild(p);
+  const L = p.getTotalLength(); meas.removeChild(p); return L;
+}
+function ellipseD(cx, cy, rx, ry) {
+  return `M ${cx - rx} ${cy} a ${rx} ${ry} 0 1 0 ${2 * rx} 0 a ${rx} ${ry} 0 1 0 ${-2 * rx} 0`;
+}
+function circleD(cx, cy, r) { return ellipseD(cx, cy, r, r); }
+function rectD(x, y, w, h) { return `M ${x} ${y} L ${x + w} ${y} L ${x + w} ${y + h} L ${x} ${y + h} Z`; }
+function rrectD(x, y, w, h, r) {
+  return `M ${x + r} ${y} L ${x + w - r} ${y} Q ${x + w} ${y} ${x + w} ${y + r} L ${x + w} ${y + h - r} Q ${x + w} ${y + h} ${x + w - r} ${y + h} L ${x + r} ${y + h} Q ${x} ${y + h} ${x} ${y + h - r} L ${x} ${y + r} Q ${x} ${y} ${x + r} ${y} Z`;
+}
+// arc band on an ellipse (angles in degrees, canvas orientation)
+function bandD(cx, cy, rx, ry, s0, s1, a0, a1) {
+  const N = 24, pts = [];
+  for (let i = 0; i <= N; i++) { const a = (a0 + (a1 - a0) * i / N) * Math.PI / 180; pts.push([cx + rx * s1 * Math.cos(a), cy + ry * s1 * Math.sin(a)]); }
+  for (let i = N; i >= 0; i--) { const a = (a0 + (a1 - a0) * i / N) * Math.PI / 180; pts.push([cx + rx * s0 * Math.cos(a), cy + ry * s0 * Math.sin(a)]); }
+  return 'M ' + pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L ') + ' Z';
+}
+
+// ---------------------------------------------------------------- text
+function txt(s, x, y, o = {}) {
+  ctx.save();
+  ctx.font = o.font || `700 40px ${F_BODY}`;
+  ctx.fillStyle = o.color || C.ink;
+  ctx.textAlign = o.align || 'left';
+  ctx.textBaseline = o.base || 'alphabetic';
+  ctx.letterSpacing = (o.ls || 0) + 'px';
+  ctx.globalAlpha *= (o.alpha == null ? 1 : o.alpha);
+  if (o.shadow) { ctx.shadowColor = o.shadow; ctx.shadowBlur = o.blur || 20; }
+  ctx.fillText(s, x, y);
+  ctx.restore();
+}
+// mask-reveal text sliding up from a baseline clip
+function revealText(s, x, y, size, k, o = {}) {
+  if (k <= 0) return;
+  const e = eOutExpo(clamp(k));
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, y - size * 1.05, W, size * 1.32); ctx.clip();
+  txt(s, x, y + (1 - e) * size * 1.2, Object.assign({ font: `900 ${size}px ${F_TITLE}` }, o));
+  ctx.restore();
+}
+function measure(s, font, ls = 0) { ctx.save(); ctx.font = font; ctx.letterSpacing = ls + 'px'; const w = ctx.measureText(s).width; ctx.restore(); return w; }
+
+// ------------------------------------------------------------- footage
+async function footage(st, zoom, fx, fy) {
+  const im = await loadFrame(srcIndex(st));
+  const s = zoom;
+  let cx = W / 2 + (fx * W - W / 2) * clamp((s - 1) * 2.5);
+  let cy = H / 2 + (fy * H - H / 2) * clamp((s - 1) * 2.5);
+  cx = clamp(cx, W / (2 * s), W - W / (2 * s));
+  cy = clamp(cy, H / (2 * s), H - H / (2 * s));
+  ctx.save();
+  ctx.translate(W / 2, H / 2); ctx.scale(s, s); ctx.translate(-cx, -cy);
+  ctx.drawImage(im, 0, 0, W, H);
+  ctx.restore();
+}
+function vignette(a = 0.55) {
+  const g = ctx.createRadialGradient(W / 2, H * 0.48, H * 0.25, W / 2, H * 0.5, H * 0.75);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${a})`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+function gradBottom(a = 0.85, from = 0.5) {
+  const g = ctx.createLinearGradient(0, H * from, 0, H);
+  g.addColorStop(0, 'rgba(3,5,8,0)'); g.addColorStop(0.55, `rgba(3,5,8,${a * 0.75})`); g.addColorStop(1, `rgba(3,5,8,${a})`);
+  ctx.fillStyle = g; ctx.fillRect(0, H * from, W, H * (1 - from));
+}
+function gradTop(a = 0.6) {
+  const g = ctx.createLinearGradient(0, 0, 0, 380);
+  g.addColorStop(0, `rgba(3,5,8,${a})`); g.addColorStop(1, 'rgba(3,5,8,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, 380);
+}
+
+// ------------------------------------------------------------ HUD bits
+function hud(chapter, k = 1) {
+  ctx.save(); ctx.globalAlpha = k;
+  txt('VOLKSWAGEN  CADDY', 70, 170, { font: `600 26px ${F_MONO}`, ls: 6, color: C.ink, alpha: 0.9 });
+  ctx.fillStyle = C.acc; ctx.fillRect(70, 190, 46, 3);
+  if (chapter) txt(chapter, W - 70, 170, { font: `600 26px ${F_MONO}`, ls: 4, align: 'right', color: C.ink, alpha: 0.9 });
+  ctx.restore();
+}
+function grid(alpha = 0.05, step = 60) {
+  ctx.save(); ctx.strokeStyle = `rgba(62,197,255,${alpha})`; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 0; x <= W; x += step) { ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, H); }
+  for (let y = 0; y <= H; y += step) { ctx.moveTo(0, y + .5); ctx.lineTo(W, y + .5); }
+  ctx.stroke(); ctx.restore();
+}
+function blueprintBg(lt) {
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+  const g = ctx.createRadialGradient(W / 2, 900, 50, W / 2, 900, 1100);
+  g.addColorStop(0, 'rgba(30,90,140,0.35)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  grid(0.045, 60);
+  grid(0.02, 15);
+  // corner ticks
+  ctx.save(); ctx.strokeStyle = 'rgba(62,197,255,0.5)'; ctx.lineWidth = 2;
+  const m = 46, L = 40;
+  [[m, m, 1, 1], [W - m, m, -1, 1], [m, H - m, 1, -1], [W - m, H - m, -1, -1]].forEach(([x, y, sx, sy]) => {
+    ctx.beginPath(); ctx.moveTo(x, y + sy * L); ctx.lineTo(x, y); ctx.lineTo(x + sx * L, y); ctx.stroke();
+  });
+  ctx.restore();
+  // running code text
+  txt('SCAN://VW-CADDY/SB  ' + (lt * 1000 | 0).toString().padStart(6, '0') + 'ms', 70, H - 70, { font: `500 20px ${F_MONO}`, color: C.acc, alpha: 0.45, ls: 2 });
+  txt('BLUEPRINT  v2.4', W - 70, H - 70, { font: `500 20px ${F_MONO}`, color: C.acc, alpha: 0.45, ls: 2, align: 'right' });
+}
+
+// ------------------------------------------------------- diagram engine
+function prepShapes(list) { list.forEach(s => { s.p = new Path2D(s.d); s.L = plen(s.d); }); return list; }
+
+function drawDiagram(D, lt) {
+  const e = eInOut(prog(lt, D.exA, D.exB));
+  ctx.save();
+  ctx.translate(D.ox, D.oy); ctx.scale(D.sc, D.sc);
+  // highlight per part from legend timing
+  const hl = {};
+  D.legend.forEach(it => { const k = lt - it.t; hl[it.n] = (k > 0 && k < 0.9) ? Math.sin(Math.PI * k / 0.9) : 0; });
+  for (const s of D.shapes) {
+    const p = clamp((lt - s.t0) / s.dur);
+    if (p <= 0) continue;
+    const off = D.off(s.z, e);
+    ctx.save(); ctx.translate(off[0], off[1]);
+    const h = s.part ? (hl[s.part] || 0) : 0;
+    const col = s.color || C.acc;
+    if (s.fill && p > 0.6) {
+      ctx.globalAlpha = (p - 0.6) / 0.4 * (s.fillA || 1);
+      ctx.fillStyle = s.fill; ctx.fill(s.p);
+      ctx.globalAlpha = 1;
+    }
+    ctx.strokeStyle = h > 0 ? mix(col, '#ffffff', h) : col;
+    ctx.lineWidth = (s.w || 2.6) + h * 3;
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.globalAlpha = s.a == null ? 1 : s.a;
+    if (s.glow || h > 0) { ctx.shadowColor = col; ctx.shadowBlur = (s.glow || 0) + h * 25; }
+    if (p < 1) ctx.setLineDash([s.L * p, s.L + 10]);
+    else if (s.dash) ctx.setLineDash(s.dash);
+    ctx.stroke(s.p);
+    ctx.restore();
+  }
+  if (D.dyn) D.dyn(lt, e);
+  // badges
+  D.badges.forEach(b => {
+    const k = prog(lt, b.t, b.t + 0.45);
+    if (k <= 0) return;
+    const off = D.off(b.z, e);
+    const x = b.x + off[0], y = b.y + off[1];
+    const bx = x + b.dx, by = y + b.dy;
+    ctx.save();
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.globalAlpha = 0.9;
+    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(lerp(x, bx, eOutCubic(k)), lerp(y, by, eOutCubic(k))); ctx.stroke();
+    ctx.fillStyle = C.ink; ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.fill();
+    const r = 26 * eOutBack(k);
+    ctx.fillStyle = C.acc; ctx.beginPath(); ctx.arc(bx, by, Math.max(0, r), 0, 7); ctx.fill();
+    const ring = prog(lt, b.t + 0.2, b.t + 1.1);
+    if (ring > 0 && ring < 1) { ctx.strokeStyle = C.acc; ctx.globalAlpha = 1 - ring; ctx.beginPath(); ctx.arc(bx, by, 26 + ring * 40, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+    ctx.restore();
+    if (k > 0.4) txt(String(b.n).padStart(2, '0'), bx, by + 1, { font: `800 22px ${F_MONO}`, color: C.bg, align: 'center', base: 'middle' });
+  });
+  ctx.restore();
+}
+function mix(a, b, k) {
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  const r = Math.round(lerp(pa >> 16, pb >> 16, k)), g = Math.round(lerp((pa >> 8) & 255, (pb >> 8) & 255, k)), bl = Math.round(lerp(pa & 255, pb & 255, k));
+  return `rgb(${r},${g},${bl})`;
+}
+function drawLegend(D, lt) {
+  let y = D.legY;
+  D.legend.forEach(it => {
+    const k = prog(lt, it.t, it.t + 0.5);
+    if (k > 0) {
+      const e = eOutExpo(k);
+      ctx.save(); ctx.globalAlpha = k;
+      const x = 70 + (1 - e) * 60;
+      txt(String(it.n).padStart(2, '0'), x, y, { font: `700 30px ${F_MONO}`, color: C.acc });
+      txt(it.title.toUpperCase(), x + 70, y, { font: `800 36px ${F_TITLE}`, ls: 1.5 });
+      if (it.desc) txt(it.desc, x + 70, y + 40, { font: `400 26px ${F_BODY}`, color: C.mute });
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x, y + 62); ctx.lineTo(W - 70, y + 62); ctx.stroke();
+      ctx.restore();
+    }
+    y += D.legStep || 92;
+  });
+}
+function anatHeader(lt, num, title, sub) {
+  const k = prog(lt, 0.15, 0.8);
+  txt('ANATOMIE  /  ' + num, 70, 300, { font: `600 26px ${F_MONO}`, ls: 6, color: C.acc, alpha: k });
+  revealText(title, 66, 400, 96, prog(lt, 0.25, 1.0), { ls: -2 });
+  if (sub) txt(sub, 70, 456, { font: `400 30px ${F_BODY}`, color: C.mute, alpha: prog(lt, 0.6, 1.3) });
+}
+function scanLine(lt, a, b, y0, y1) {
+  const k = prog(lt, a, b);
+  if (k <= 0 || k >= 1) return;
+  const y = lerp(y0, y1, eInOut(k));
+  ctx.save();
+  const g = ctx.createLinearGradient(0, y - 120, 0, y);
+  g.addColorStop(0, 'rgba(62,197,255,0)'); g.addColorStop(1, 'rgba(62,197,255,0.18)');
+  ctx.fillStyle = g; ctx.fillRect(0, y - 120, W, 120);
+  ctx.fillStyle = 'rgba(160,230,255,0.9)'; ctx.shadowColor = C.acc; ctx.shadowBlur = 20;
+  ctx.fillRect(0, y, W, 2.5);
+  ctx.restore();
+}
+
+// ======================================================================
+//  DIAGRAM 1 — OPTIQUE LED
+// ======================================================================
+const HEAD = {
+  ox: 40, oy: 620, sc: 1.0, exA: 3.0, exB: 4.0, legY: 1290, legStep: 98,
+  off: (z, e) => [-26 * z * e, -34 * z * e],
+  shapes: prepShapes([
+    { d: 'M 70 210 C 300 175 560 140 760 118 C 860 108 930 140 945 210 L 930 340 C 920 420 870 450 800 455 L 230 490 C 130 496 75 460 66 390 Z', z: 0, t0: 0.3, dur: 1.4, w: 3, fill: 'rgba(62,197,255,0.05)' },
+    { d: 'M 105 235 C 320 203 560 172 755 150 C 840 142 895 168 905 225 L 893 330 C 885 395 845 418 790 422 L 240 455 C 160 460 115 432 108 378 Z', z: 0, t0: 0.6, dur: 1.2, w: 1.6, a: 0.6 },
+    // reflector
+    { d: rrectD(560, 205, 230, 170, 22), z: 1, t0: 0.9, dur: 0.9, part: 3, fill: 'rgba(62,197,255,0.07)' },
+    { d: ellipseD(675, 290, 88, 62), z: 1, t0: 1.1, dur: 0.7, part: 3, w: 1.6 },
+    { d: ellipseD(675, 290, 56, 39), z: 1, t0: 1.2, dur: 0.7, part: 3, w: 1.4 },
+    { d: ellipseD(675, 290, 22, 15), z: 1, t0: 1.3, dur: 0.6, part: 3, w: 1.4 },
+    { d: 'M 587 290 L 619 290 M 731 290 L 763 290 M 675 228 L 675 251 M 675 329 L 675 352 M 613 246 L 633 262 M 717 318 L 737 334 M 737 246 L 717 262 M 633 318 L 613 334', z: 1, t0: 1.4, dur: 0.6, part: 3, w: 1.2 },
+    // projector lens
+    { d: circleD(380, 300, 120), z: 1, t0: 0.9, dur: 0.9, part: 2, w: 1.6, a: 0.7 },
+    { d: circleD(380, 300, 95), z: 1, t0: 1.0, dur: 0.9, part: 2, w: 3, fill: 'rgba(62,197,255,0.10)' },
+    { d: circleD(380, 300, 62), z: 1, t0: 1.15, dur: 0.8, part: 2 },
+    { d: 'M 342 262 A 50 50 0 0 1 400 252', z: 1, t0: 1.4, dur: 0.5, part: 2, color: '#ffffff', w: 4 },
+    // indicator (amber)
+    { d: 'M 130 250 L 232 238 L 232 410 L 135 420 Z', z: 1, t0: 1.0, dur: 0.8, part: 4, color: C.acc2, fill: 'rgba(255,181,71,0.10)' },
+    { d: 'M 152 300 L 212 293 M 152 332 L 212 326 M 152 364 L 212 359', z: 1, t0: 1.3, dur: 0.5, part: 4, color: C.acc2, w: 2 },
+    // LED DRL light guide
+    { d: 'M 170 440 L 780 405 C 845 400 872 375 878 320 L 888 230', z: 1.6, t0: 1.2, dur: 1.0, part: 1, w: 7, color: '#bfeeff', glow: 18 },
+    // glass
+    { d: 'M 55 200 C 290 162 560 128 760 106 C 868 95 948 132 960 210 L 945 345 C 935 432 878 465 800 470 L 230 505 C 120 512 62 470 52 395 Z', z: 2.6, t0: 1.6, dur: 1.0, part: 5, w: 1.8, a: 0.85, dash: [10, 8], fill: 'rgba(200,240,255,0.04)' },
+  ]),
+  badges: [
+    { n: 1, x: 500, y: 425, z: 1.6, dx: 0, dy: 120, t: 4.2 },
+    { n: 2, x: 380, y: 300, z: 1, dx: -120, dy: -170, t: 4.55 },
+    { n: 3, x: 735, y: 215, z: 1, dx: 60, dy: -150, t: 4.9 },
+    { n: 4, x: 180, y: 330, z: 1, dx: -100, dy: 150, t: 5.25 },
+    { n: 5, x: 900, y: 150, z: 2.6, dx: 40, dy: -80, t: 5.6 },
+  ],
+  legend: [
+    { n: 1, title: 'Feux de jour à LED', desc: 'Signature lumineuse, vu de loin, de jour comme de nuit', t: 4.2 },
+    { n: 2, title: 'Module à lentille', desc: 'Faisceau précis avec coupure nette', t: 4.55 },
+    { n: 3, title: 'Réflecteur multi-facettes', desc: 'Portée maximale en feux de route', t: 4.9 },
+    { n: 4, title: 'Clignotant intégré', desc: 'Design épuré, intégré dans le bloc optique', t: 5.25 },
+    { n: 5, title: 'Glace polycarbonate', desc: 'Traitée anti-UV et anti-rayures', t: 5.6 },
+  ],
+};
+
+// ======================================================================
+//  DIAGRAM 2 — MOTEUR TDI
+// ======================================================================
+const CYL = [305, 435, 565, 695];
+const ENG = {
+  ox: 90, oy: 520, sc: 0.9, exA: 3.4, exB: 4.6, legY: 1410, legStep: 70,
+  off: (z, e) => {
+    const m = { 3: [0, -150], 2: [0, -110], 1: [0, -60], 0: [0, 0], [-1]: [0, 40], 5: [26, -20], 6: [-24, -20], 7: [24, 40] };
+    const v = m[z] || [0, 0]; return [v[0] * e, v[1] * e];
+  },
+  shapes: [],
+  badges: [
+    { n: 1, x: 890, y: 480, z: 5, dx: 30, dy: -170, t: 4.9 },
+    { n: 2, x: 85, y: 470, z: 6, dx: -20, dy: -160, t: 5.25 },
+    { n: 3, x: 260, y: 261, z: 2, dx: -150, dy: -60, t: 5.6 },
+    { n: 4, x: 500, y: 375, z: 1, dx: 0, dy: -70, t: 5.95 },
+    { n: 5, x: 500, y: 600, z: 0, dx: 0, dy: 0, t: 6.3 },
+    { n: 6, x: 900, y: 760, z: 7, dx: 0, dy: 110, t: 6.65 },
+  ],
+  legend: [
+    { n: 1, title: 'Turbo à géométrie variable', t: 4.9 },
+    { n: 2, title: 'Intercooler — air refroidi', t: 5.25 },
+    { n: 3, title: 'Injection directe Common Rail', t: 5.6 },
+    { n: 4, title: 'Culasse 16 soupapes DOHC', t: 5.95 },
+    { n: 5, title: 'Bloc 4 cylindres en ligne', t: 6.3 },
+    { n: 6, title: 'Catalyseur — échappement propre', t: 6.65 },
+  ],
+};
+(function buildEngine() {
+  const S = [];
+  // block
+  S.push({ d: rectD(210, 450, 580, 310), z: 0, t0: 0.2, dur: 1.2, w: 3, part: 5, fill: 'rgba(62,197,255,0.05)' });
+  CYL.forEach((cx, i) => S.push({ d: `M ${cx - 56} 455 L ${cx - 56} 690 M ${cx + 56} 455 L ${cx + 56} 690`, z: 0, t0: 0.5 + i * 0.08, dur: 0.7, w: 1.8, part: 5 }));
+  S.push({ d: 'M 225 470 L 225 740 M 775 470 L 775 740', z: 0, t0: 0.6, dur: 0.8, w: 1.2, dash: [6, 8], a: 0.6 });
+  S.push({ d: 'M 180 720 L 820 720', z: 0, t0: 0.8, dur: 0.8, w: 3, part: 5 });
+  S.push({ d: circleD(160, 720, 46), z: 0, t0: 0.9, dur: 0.7, w: 2.4 });
+  S.push({ d: circleD(160, 720, 18), z: 0, t0: 1.0, dur: 0.6, w: 1.6 });
+  // oil pan
+  S.push({ d: 'M 222 790 L 778 790 L 758 872 L 242 872 Z', z: -1, t0: 0.7, dur: 0.9, w: 2.4, fill: 'rgba(62,197,255,0.04)' });
+  // head
+  S.push({ d: rectD(200, 320, 600, 112), z: 1, t0: 0.5, dur: 1.0, w: 3, part: 4, fill: 'rgba(62,197,255,0.05)' });
+  S.push({ d: 'M 215 348 L 785 348', z: 1, t0: 0.9, dur: 0.8, w: 2, part: 4 });
+  CYL.forEach((cx, i) => {
+    let d = '';
+    [-36, -12, 12, 36].forEach(o => {
+      const x = cx + o;
+      d += `M ${x} 352 L ${x} 428 M ${x - 9} 428 L ${x + 9} 428 `;
+      d += `M ${x - 7} 364 L ${x + 7} 370 L ${x - 7} 376 L ${x + 7} 382 L ${x - 7} 388 L ${x + 7} 394 `;
+    });
+    S.push({ d, z: 1, t0: 1.0 + i * 0.1, dur: 0.8, w: 1.4, part: 4 });
+    S.push({ d: `${ellipseD(cx - 24, 343, 14, 9)} ${ellipseD(cx + 24, 343, 14, 9)}`, z: 1, t0: 1.1 + i * 0.1, dur: 0.6, w: 1.6, part: 4 });
+  });
+  // cover
+  S.push({ d: 'M 270 150 L 730 150 Q 760 150 760 180 L 760 222 L 240 222 L 240 180 Q 240 150 270 150 Z', z: 3, t0: 1.6, dur: 1.0, w: 3, fill: 'rgba(62,197,255,0.08)' });
+  // common rail + injectors
+  S.push({ d: rrectD(240, 250, 540, 22, 10), z: 2, t0: 1.3, dur: 0.9, w: 2.6, part: 3, color: C.acc2, fill: 'rgba(255,181,71,0.10)' });
+  S.push({ d: 'M 780 261 L 840 261 L 840 330', z: 2, t0: 1.6, dur: 0.6, w: 2, part: 3, color: C.acc2 });
+  CYL.forEach((cx, i) => S.push({ d: `M ${cx - 10} 272 L ${cx + 10} 272 L ${cx + 7} 336 L ${cx} 356 L ${cx - 7} 336 Z`, z: 2, t0: 1.5 + i * 0.08, dur: 0.6, w: 2, part: 3, color: C.acc2 }));
+  // turbo
+  S.push({ d: circleD(890, 480, 62), z: 5, t0: 1.0, dur: 0.9, w: 3, part: 1, fill: 'rgba(62,197,255,0.07)' });
+  S.push({ d: 'M 890 480 m 0 -48 a 48 48 0 1 1 -46 34 a 36 36 0 1 1 46 -22', z: 5, t0: 1.3, dur: 0.7, w: 1.6, part: 1 });
+  S.push({ d: circleD(890, 610, 50), z: 5, t0: 1.1, dur: 0.9, w: 3, part: 1 });
+  S.push({ d: 'M 890 542 L 890 560', z: 5, t0: 1.4, dur: 0.4, w: 6, part: 1 });
+  S.push({ d: 'M 828 480 L 800 480', z: 5, t0: 1.5, dur: 0.4, w: 2.4, part: 1 });
+  // intercooler
+  S.push({ d: rectD(30, 330, 110, 310), z: 6, t0: 1.0, dur: 1.0, w: 3, part: 2, fill: 'rgba(62,197,255,0.06)' });
+  let fins = ''; for (let y = 350; y < 630; y += 18) fins += `M 40 ${y} L 130 ${y} `;
+  S.push({ d: fins, z: 6, t0: 1.4, dur: 0.8, w: 1.2, part: 2 });
+  // catalyst / exhaust
+  S.push({ d: rrectD(842, 690, 116, 170, 30), z: 7, t0: 1.2, dur: 0.9, w: 3, part: 6, fill: 'rgba(62,197,255,0.06)' });
+  let hx = ''; for (let x = 860; x < 950; x += 16) hx += `M ${x} 712 L ${x} 838 `;
+  S.push({ d: hx, z: 7, t0: 1.5, dur: 0.7, w: 1.1, part: 6 });
+  S.push({ d: 'M 890 660 L 890 690 M 900 860 L 900 900', z: 7, t0: 1.6, dur: 0.4, w: 3, part: 6 });
+  ENG.shapes = prepShapes(S);
+  ENG.dyn = function (lt, e) {
+    if (lt < 0.9) return;
+    const a = clamp((lt - 0.9) / 0.6);
+    const th = lt * 9.0;
+    ctx.save(); ctx.globalAlpha = a;
+    // pistons + rods (move with block z=0)
+    CYL.forEach((cx, i) => {
+      const ph = (i === 0 || i === 3) ? 0 : Math.PI;
+      const ang = th + ph;
+      const cpx = cx + 34 * Math.sin(ang), cpy = 720 - 34 * Math.cos(ang);
+      const py = 470 + (1 - Math.cos(ang)) * 0.5 * 120;
+      ctx.strokeStyle = C.acc; ctx.lineWidth = 2.6; ctx.fillStyle = 'rgba(62,197,255,0.12)';
+      ctx.beginPath(); ctx.rect(cx - 50, py, 100, 66); ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(cx - 50, py + 12); ctx.lineTo(cx + 50, py + 12); ctx.moveTo(cx - 50, py + 22); ctx.lineTo(cx + 50, py + 22); ctx.stroke();
+      ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(cx, py + 44); ctx.lineTo(cpx, cpy); ctx.stroke();
+      ctx.fillStyle = C.ink; ctx.beginPath(); ctx.arc(cpx, cpy, 6, 0, 7); ctx.fill();
+      // combustion flash for cylinder near TDC
+      const fire = Math.max(0, Math.cos(ang));
+      if (fire > 0.93 && e < 0.3) { ctx.fillStyle = `rgba(255,181,71,${(fire - 0.93) * 8})`; ctx.fillRect(cx - 50, 452, 100, py - 452); }
+    });
+    // turbo impeller (z=5)
+    const o = ENG.off(5, e);
+    ctx.translate(o[0], o[1]);
+    ctx.strokeStyle = C.acc; ctx.lineWidth = 2;
+    for (let k = 0; k < 7; k++) {
+      const b = th * 3 + k * Math.PI * 2 / 7;
+      ctx.beginPath(); ctx.moveTo(890, 610);
+      ctx.quadraticCurveTo(890 + 30 * Math.cos(b + 0.6), 610 + 30 * Math.sin(b + 0.6), 890 + 40 * Math.cos(b), 610 + 40 * Math.sin(b)); ctx.stroke();
+    }
+    ctx.restore();
+    // airflow (only assembled)
+    const fa = (1 - e) * prog(lt, 2.0, 2.4);
+    if (fa > 0) {
+      ctx.save(); ctx.globalAlpha = fa; ctx.strokeStyle = '#9fe4ff'; ctx.lineWidth = 3;
+      ctx.setLineDash([14, 14]); ctx.lineDashOffset = -lt * 90;
+      ctx.beginPath(); ctx.moveTo(890, 418); ctx.bezierCurveTo(890, 110, 120, 90, 85, 330); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(85, 640); ctx.bezierCurveTo(85, 700, 175, 640, 200, 420); ctx.stroke();
+      ctx.restore();
+    }
+  };
+})();
+
+// ======================================================================
+//  DIAGRAM 3 — FREINAGE
+// ======================================================================
+const BRK = {
+  ox: 40, oy: 480, sc: 1.0, exA: 2.6, exB: 3.7, legY: 1340, legStep: 92,
+  off: (z, e) => [z * 92 * e, z * 16 * e],
+  shapes: [], badges: [], legend: [],
+};
+(function buildBrake() {
+  const cx = 480, cy = 420, rx = 160, ry = 290, T = 34;
+  const S = [];
+  // ABS tone ring
+  S.push({ d: ellipseD(cx - 40, cy, 70, 122), z: -3.2, t0: 1.0, dur: 0.8, w: 2.4, part: 5, color: C.acc2 });
+  let teeth = '';
+  for (let k = 0; k < 28; k++) { const a = k / 28 * Math.PI * 2; teeth += `M ${cx - 40 + 70 * Math.cos(a)} ${cy + 122 * Math.sin(a)} L ${cx - 40 + 82 * Math.cos(a)} ${cy + 136 * Math.sin(a)} `; }
+  S.push({ d: teeth, z: -3.2, t0: 1.3, dur: 0.6, w: 1.6, part: 5, color: C.acc2 });
+  // hub
+  S.push({ d: ellipseD(cx - 30, cy, 74, 126), z: -2, t0: 0.8, dur: 0.9, w: 3, part: 4, fill: 'rgba(62,197,255,0.06)' });
+  S.push({ d: ellipseD(cx - 90, cy, 60, 104) + ` M ${cx - 90} ${cy - 104} L ${cx - 30} ${cy - 126} M ${cx - 90} ${cy + 104} L ${cx - 30} ${cy + 126}`, z: -2, t0: 1.0, dur: 0.8, w: 1.8, part: 4, a: 0.7 });
+  let studs = '';
+  for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * Math.PI * 2 / 5; const x = cx - 30 + 44 * Math.cos(a), y = cy + 76 * Math.sin(a); studs += `M ${x} ${y} L ${x + 46} ${y} `; }
+  S.push({ d: studs, z: -2, t0: 1.3, dur: 0.5, w: 4, part: 4 });
+  // disc
+  S.push({ d: ellipseD(cx + T, cy, rx, ry), z: 0, t0: 0.3, dur: 1.0, w: 1.8, a: 0.55, part: 1 });
+  S.push({ d: `M ${cx} ${cy - ry} L ${cx + T} ${cy - ry} M ${cx} ${cy + ry} L ${cx + T} ${cy + ry}`, z: 0, t0: 0.9, dur: 0.3, w: 2, part: 1 });
+  let vanes = '';
+  for (let k = 0; k < 36; k++) { const a = k / 36 * Math.PI * 2; if (Math.cos(a) < -0.2) continue; const x = cx + rx * Math.cos(a), y = cy + ry * Math.sin(a); vanes += `M ${x} ${y} L ${x + T} ${y} `; }
+  S.push({ d: vanes, z: 0, t0: 1.0, dur: 0.6, w: 1.4, part: 1 });
+  S.push({ d: ellipseD(cx, cy, rx, ry), z: 0, t0: 0.2, dur: 1.1, w: 3.2, part: 1, fill: 'rgba(62,197,255,0.07)' });
+  S.push({ d: ellipseD(cx, cy, rx * 0.74, ry * 0.74), z: 0, t0: 0.6, dur: 0.8, w: 1.2, dash: [8, 8], part: 1, a: 0.8 });
+  S.push({ d: ellipseD(cx, cy, 82, 140), z: 0, t0: 0.6, dur: 0.8, w: 2.4, part: 1 });
+  let holes = '';
+  for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * Math.PI * 2 / 5; holes += ellipseD(cx + 44 * Math.cos(a), cy + 76 * Math.sin(a), 8, 13) + ' '; }
+  holes += ellipseD(cx, cy, 28, 48);
+  S.push({ d: holes, z: 0, t0: 0.9, dur: 0.6, w: 1.8, part: 1 });
+  // pads
+  S.push({ d: bandD(cx, cy, rx, ry, 0.70, 0.99, -78, -24), z: 1.3, t0: 1.2, dur: 0.7, w: 2.6, part: 2, color: C.acc2, fill: 'rgba(255,181,71,0.18)' });
+  S.push({ d: bandD(cx + 10, cy, rx, ry, 0.66, 1.03, -80, -22), z: 1.3, t0: 1.3, dur: 0.7, w: 1.6, part: 2, color: C.acc2 });
+  S.push({ d: bandD(cx, cy, rx, ry, 0.70, 0.99, -78, -24), z: 2.1, t0: 1.35, dur: 0.7, w: 2.6, part: 2, color: C.acc2, fill: 'rgba(255,181,71,0.18)' });
+  S.push({ d: bandD(cx + 10, cy, rx, ry, 0.66, 1.03, -80, -22), z: 2.1, t0: 1.45, dur: 0.7, w: 1.6, part: 2, color: C.acc2 });
+  // caliper
+  S.push({ d: bandD(cx, cy, rx, ry, 0.58, 1.12, -92, -10), z: 3.0, t0: 1.5, dur: 0.9, w: 3.4, part: 3, color: C.red, fill: 'rgba(255,75,75,0.16)' });
+  const pa = -52 * Math.PI / 180;
+  S.push({ d: ellipseD(cx + rx * 0.86 * Math.cos(pa), cy + ry * 0.86 * Math.sin(pa), 26, 44) + ' ' + ellipseD(cx + rx * 0.86 * Math.cos(pa), cy + ry * 0.86 * Math.sin(pa), 14, 24), z: 3.0, t0: 1.8, dur: 0.6, w: 2.2, part: 3, color: C.red });
+  BRK.shapes = prepShapes(S);
+  const bx = (sc, ang) => [cx + rx * sc * Math.cos(ang * Math.PI / 180), cy + ry * sc * Math.sin(ang * Math.PI / 180)];
+  const p1 = bx(0.9, 120), p2 = bx(0.85, -50), p3 = bx(1.12, -30);
+  BRK.badges = [
+    { n: 1, x: p1[0], y: p1[1], z: 0, dx: -110, dy: 80, t: 4.0 },
+    { n: 2, x: p2[0], y: p2[1], z: 2.1, dx: -30, dy: -170, t: 4.35 },
+    { n: 3, x: p3[0], y: p3[1], z: 3.0, dx: -20, dy: 230, t: 4.7 },
+    { n: 4, x: cx - 30, y: cy - 126, z: -2, dx: 10, dy: -150, t: 5.05 },
+    { n: 5, x: cx - 40, y: cy + 136, z: -3.2, dx: 0, dy: 150, t: 5.4 },
+  ];
+  BRK.legend = [
+    { n: 1, title: 'Disque de frein ventilé', desc: 'Évacue la chaleur — freinage endurant', t: 4.0 },
+    { n: 2, title: 'Plaquettes de frein', desc: 'Garnitures haute friction', t: 4.35 },
+    { n: 3, title: 'Étrier & piston', desc: 'Serrage hydraulique précis', t: 4.7 },
+    { n: 4, title: 'Moyeu de roue', desc: 'Roulement étanche, fixation 5 goujons', t: 5.05 },
+    { n: 5, title: 'Couronne ABS', desc: 'Capteur anti-blocage des roues', t: 5.4 },
+  ];
+})();
+
+// ======================================================================
+//  DIAGRAM 4 — PROFIL / PLAN GÉNÉRAL
+// ======================================================================
+const PRO = {
+  ox: 38, oy: 690, sc: 1.0, exA: 99, exB: 100, legY: 1260, legStep: 88,
+  off: () => [0, 0], shapes: [], badges: [], legend: [],
+};
+(function buildProfile() {
+  const S = [];
+  const body = 'M 45 345 L 40 300 Q 42 270 72 262 L 210 238 Q 242 232 262 210 L 358 96 Q 372 82 396 80 L 905 74 Q 946 74 952 110 L 965 300 Q 968 345 940 352 L 872 352 A 82 82 0 0 0 708 352 L 262 352 A 82 82 0 0 0 98 352 Z';
+  S.push({ d: body, z: 0, t0: 0.2, dur: 1.6, w: 3.2, fill: 'rgba(62,197,255,0.05)' });
+  S.push({ d: 'M 268 214 L 362 102 L 470 98 L 470 214 Z', z: 0, t0: 0.9, dur: 0.6, w: 2, fill: 'rgba(10,20,30,0.85)', part: 2 });
+  S.push({ d: 'M 725 93 L 905 90 Q 925 92 928 115 L 932 205 L 725 209 Z', z: 0, t0: 1.0, dur: 0.6, w: 2, fill: 'rgba(10,20,30,0.9)', part: 2 });
+  S.push({ d: 'M 482 96 L 482 350 M 258 228 L 262 352', z: 0, t0: 1.1, dur: 0.6, w: 1.6 });
+  S.push({ d: 'M 712 226 L 934 222', z: 0, t0: 1.3, dur: 0.6, w: 3.4, part: 3, color: C.ink });
+  S.push({ d: 'M 300 300 L 935 294', z: 0, t0: 1.3, dur: 0.6, w: 1.2, a: 0.6 });
+  S.push({ d: 'M 400 62 L 900 56 M 412 62 L 418 80 M 650 59 L 654 77 M 888 57 L 892 74', z: 0, t0: 1.2, dur: 0.6, w: 4, part: 1, color: C.ink });
+  S.push({ d: 'M 262 210 L 302 203 Q 312 204 310 216 L 306 230 L 270 234 Z', z: 0, t0: 1.3, dur: 0.5, w: 2.4, part: 4, color: C.ink, fill: 'rgba(230,240,255,0.5)' });
+  S.push({ d: 'M 50 268 L 122 257 L 116 283 L 47 291 Z', z: 0, t0: 1.4, dur: 0.5, w: 2, color: '#bfeeff', glow: 10 });
+  S.push({ d: 'M 950 118 L 962 118 L 968 232 L 955 234 Z', z: 0, t0: 1.4, dur: 0.5, w: 2.4, color: C.red, fill: 'rgba(255,75,75,0.5)' });
+  S.push({ d: 'M 965 336 L 992 336 Q 1004 336 1004 348 L 1004 356', z: 0, t0: 1.5, dur: 0.4, w: 3, part: 6, color: C.ink });
+  S.push({ d: circleD(1004, 360, 8), z: 0, t0: 1.6, dur: 0.3, w: 3, part: 6, color: C.ink });
+  S.push({ d: 'M 430 236 L 462 235 M 500 236 L 532 235', z: 0, t0: 1.5, dur: 0.3, w: 4, color: C.ink, a: 0.9 });
+  [[180, 362], [790, 362]].forEach(([x, y], i) => {
+    S.push({ d: circleD(x, y, 68), z: 0, t0: 0.8 + i * 0.1, dur: 0.8, w: 3.2, part: 5, fill: 'rgba(5,8,12,1)' });
+    S.push({ d: circleD(x, y, 48), z: 0, t0: 1.0 + i * 0.1, dur: 0.6, w: 1.6, part: 5 });
+    S.push({ d: circleD(x, y, 10), z: 0, t0: 1.2 + i * 0.1, dur: 0.3, w: 2, part: 5 });
+  });
+  // dimension lines
+  S.push({ d: 'M 40 470 L 968 470 M 40 455 L 40 485 M 968 455 L 968 485', z: 0, t0: 1.8, dur: 0.8, w: 1.4, color: C.mute });
+  S.push({ d: 'M 180 430 L 790 430 M 180 418 L 180 442 M 790 418 L 790 442', z: 0, t0: 2.0, dur: 0.8, w: 1.4, color: C.mute, a: 0.8 });
+  PRO.shapes = prepShapes(S);
+  PRO.badges = [
+    { n: 1, x: 560, y: 60, z: 0, dx: -40, dy: -120, t: 3.1 },
+    { n: 2, x: 830, y: 150, z: 0, dx: 60, dy: -230, t: 3.45 },
+    { n: 3, x: 600, y: 160, z: 0, dx: 80, dy: -260, t: 3.8 },
+    { n: 4, x: 290, y: 218, z: 0, dx: -80, dy: -230, t: 4.15 },
+    { n: 5, x: 180, y: 362, z: 0, dx: -60, dy: -0.001, t: 4.5 },
+    { n: 6, x: 1004, y: 360, z: 0, dx: -30, dy: 0.001, t: 4.85 },
+  ];
+  PRO.badges[4].dx = -110; PRO.badges[4].dy = 0; PRO.badges[5].dx = -40; PRO.badges[5].dy = -70;
+  PRO.legend = [
+    { n: 1, title: 'Barres de toit', desc: 'Bagages, vélos, coffre de toit', t: 3.1 },
+    { n: 2, title: 'Vitres arrière surteintées', desc: 'Intimité et confort thermique', t: 3.45 },
+    { n: 3, title: 'Porte latérale coulissante', desc: 'Accès facile, même garé serré', t: 3.8 },
+    { n: 4, title: 'Rétroviseurs chromés', desc: 'Finition premium', t: 4.15 },
+    { n: 5, title: 'Jantes alliage bi-ton', desc: 'Usinage diamant, look sportif', t: 4.5 },
+    { n: 6, title: 'Attelage de remorque', desc: 'Prêt à tracter remorque ou caravane', t: 4.85 },
+  ];
+  PRO.dyn = function (lt) {
+    // sliding door animation
+    const k = prog(lt, 2.0, 2.4);
+    if (k <= 0) return;
+    const cyc = (lt - 2.4) % 3.2;
+    const sl = lt < 2.4 ? 0 : eInOut(clamp(cyc < 1.6 ? cyc / 0.8 : (3.2 - cyc) / 0.8)) * 190;
+    ctx.save(); ctx.globalAlpha = k;
+    ctx.translate(sl, 0);
+    ctx.fillStyle = 'rgba(8,14,20,0.96)';
+    ctx.strokeStyle = sl > 1 ? '#ffffff' : C.acc; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.moveTo(486, 95); ctx.lineTo(709, 92); ctx.lineTo(709, 350); ctx.lineTo(486, 350); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(10,20,30,1)'; ctx.lineWidth = 2; ctx.strokeStyle = C.acc;
+    ctx.beginPath(); ctx.moveTo(496, 100); ctx.lineTo(700, 97); ctx.lineTo(700, 210); ctx.lineTo(496, 214); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(500, 236); ctx.lineTo(532, 235); ctx.stroke();
+    ctx.restore();
+    if (sl > 5) {
+      ctx.save(); ctx.strokeStyle = C.acc2; ctx.fillStyle = C.acc2; ctx.lineWidth = 3; ctx.globalAlpha = clamp(sl / 60);
+      ctx.beginPath(); ctx.moveTo(560, 280); ctx.lineTo(560 + sl, 280); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(572 + sl, 280); ctx.lineTo(556 + sl, 270); ctx.lineTo(556 + sl, 290); ctx.fill();
+      ctx.restore();
+    }
+    // dimension labels
+    const dk = prog(lt, 2.2, 2.8);
+    txt('LONGUEUR  ≈ 4,41 m', 504, 510, { font: `600 24px ${F_MONO}`, color: C.mute, align: 'center', alpha: dk, ls: 3 });
+    txt('EMPATTEMENT  ≈ 2,68 m', 485, 418, { font: `600 22px ${F_MONO}`, color: C.mute, align: 'center', alpha: dk * 0.9, ls: 3 });
+  };
+})();
+
+// ======================================================================
+//  SCENES
+// ======================================================================
+const BOOMS = [3.0, 12.0, 22.5, 35.0, 46.0, 59.0, 65.0];
+const SOFTS = [8.0, 18.5, 31.0, 42.0, 53.0, 56.0];
+const END = 73.0;
+
+function featureScene(o) {
+  return async function (lt, dur) {
+    const st = o.src + lt * o.rate;
+    const z = lerp(o.z0, o.z1, eInOut(lt / dur));
+    await footage(st, z, o.fx, o.fy);
+    vignette(0.5); gradTop(0.55); gradBottom(0.92, 0.55);
+    hud(o.chapter, prog(lt, 0.1, 0.5));
+    // kicker
+    const ky = 1440;
+    const kk = prog(lt, 0.2, 0.7);
+    ctx.save(); ctx.fillStyle = C.acc; ctx.fillRect(70, ky - 22, 60 * eOutExpo(kk), 4); ctx.restore();
+    txt(o.kicker, 150, ky - 10, { font: `600 26px ${F_MONO}`, ls: 6, color: C.acc, alpha: kk });
+    let y = ky + 108;
+    o.title.forEach((line, i) => { revealText(line, 64, y, 104, prog(lt, 0.35 + i * 0.12, 1.1 + i * 0.12), { ls: -2 }); y += 108; });
+    txt(o.sub, 70, y - 30, { font: `400 34px ${F_BODY}`, color: 'rgba(242,245,248,0.82)', alpha: prog(lt, 0.8, 1.4) });
+    // scan / x-ray pre-transition
+    if (o.scan) {
+      const sk = prog(lt, dur - 0.9, dur);
+      if (sk > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'color';
+        ctx.fillStyle = `rgba(40,150,220,${0.85 * sk})`; ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+        ctx.save(); ctx.globalAlpha = sk; grid(0.12, 60); ctx.restore();
+        scanLine(lt, dur - 0.9, dur - 0.05, 200, H - 200);
+        const blink = Math.floor(lt * 8) % 2 ? 1 : 0.4;
+        txt('◉ ANALYSE  ' + o.scan, W / 2, 330, { font: `700 30px ${F_MONO}`, ls: 6, align: 'center', color: '#bfeeff', alpha: sk * blink });
+      }
+    }
+  };
+}
+function anatScene(D, num, title, sub, chapter) {
+  return async function (lt) {
+    blueprintBg(lt);
+    hud(chapter, prog(lt, 0.2, 0.6));
+    anatHeader(lt, num, title, sub);
+    drawDiagram(D, lt);
+    drawLegend(D, lt);
+    scanLine(lt, 0.2, 2.2, 480, D.legY - 80);
+  };
+}
+
+async function introScene(lt) {
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  // light line
+  const k1 = eOutExpo(prog(lt, 0.15, 1.2));
+  const lw = W * 0.8 * k1;
+  ctx.save(); ctx.shadowColor = C.acc; ctx.shadowBlur = 30; ctx.fillStyle = '#d9f4ff';
+  ctx.globalAlpha = 1 - prog(lt, 2.3, 2.9);
+  ctx.fillRect(W / 2 - lw / 2, H / 2 + 70, lw, 2); ctx.restore();
+  // glow
+  const g = ctx.createRadialGradient(W / 2, H / 2 + 70, 10, W / 2, H / 2 + 70, 600);
+  g.addColorStop(0, `rgba(62,197,255,${0.22 * k1})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const k2 = prog(lt, 0.5, 2.0);
+  const word = 'VOLKSWAGEN';
+  const ls = lerp(60, 22, eOutCubic(k2));
+  ctx.save();
+  const sc = 1 + 0.08 * eInOut(prog(lt, 2.4, 3.0));
+  ctx.translate(W / 2, H / 2); ctx.scale(sc, sc); ctx.translate(-W / 2, -H / 2);
+  for (let i = 0; i < word.length; i++) {
+    const ki = prog(lt, 0.5 + i * 0.07, 1.1 + i * 0.07);
+    ctx.globalAlpha = ki;
+    const total = measure(word, `300 64px ${F_TITLE}`, ls);
+    const pre = measure(word.slice(0, i), `300 64px ${F_TITLE}`, ls);
+    txt(word[i], W / 2 - total / 2 + pre, H / 2 + 20 + (1 - eOutCubic(ki)) * 30, { font: `300 64px ${F_TITLE}`, ls });
+  }
+  ctx.globalAlpha = prog(lt, 1.4, 2.0);
+  txt('PRÉSENTE', W / 2, H / 2 + 150, { font: `500 26px ${F_MONO}`, ls: 14, align: 'center', color: C.acc });
+  ctx.restore();
+}
+
+async function heroScene(lt, dur) {
+  const st = 0.0 + lt * 0.78;
+  await footage(st, lerp(1.18, 1.04, eOutCubic(lt / dur)), 0.5, 0.5);
+  vignette(0.6); gradTop(0.6); gradBottom(0.95, 0.5);
+  hud('', prog(lt, 0.3, 0.8));
+  // À VENDRE tag
+  const tk = eOutBack(prog(lt, 0.6, 1.1));
+  if (tk > 0) {
+    ctx.save(); ctx.translate(W - 70, 160); ctx.scale(tk, tk);
+    ctx.fillStyle = C.acc; const tw = measure('À VENDRE', `800 30px ${F_MONO}`, 4) + 44;
+    ctx.fillRect(-tw, -34, tw, 54);
+    txt('À VENDRE', -tw / 2, 3, { font: `800 30px ${F_MONO}`, ls: 4, align: 'center', base: 'middle', color: C.bg });
+    ctx.restore();
+  }
+  txt('VOLKSWAGEN', 74, 1370, { font: `500 40px ${F_MONO}`, ls: 18, alpha: prog(lt, 0.15, 0.7) });
+  revealText('CADDY', 56, 1590, 260, prog(lt, 0.05, 0.9), { ls: -8 });
+  const lk = eOutExpo(prog(lt, 0.7, 1.4));
+  ctx.fillStyle = C.acc; ctx.fillRect(74, 1630, 260 * lk, 5);
+  const chips = ['MODÈLE 2019', 'BLANC CANDY', 'DIESEL TDI'];
+  let x = 74;
+  chips.forEach((c, i) => {
+    const k = prog(lt, 1.1 + i * 0.15, 1.6 + i * 0.15);
+    const w = measure(c, `600 26px ${F_MONO}`, 3) + 40;
+    ctx.save(); ctx.globalAlpha = k;
+    ctx.strokeStyle = 'rgba(242,245,248,0.6)'; ctx.lineWidth = 2;
+    ctx.strokeRect(x, 1680 + (1 - eOutCubic(k)) * 20, w, 56);
+    ctx.restore();
+    txt(c, x + 20, 1718 + (1 - eOutCubic(k)) * 20, { font: `600 26px ${F_MONO}`, ls: 3, alpha: k });
+    x += w + 16;
+  });
+}
+
+const CHECK = [
+  'Moteur Diesel TDI turbo — Common Rail',
+  'Optiques avec feux de jour à LED',
+  'Calandre chromée',
+  'Jantes alliage bi-ton diamantées',
+  'Freins à disque ventilés + ABS',
+  'Porte latérale coulissante',
+  'Vitres arrière surteintées',
+  'Barres de toit',
+  'Rétroviseurs chromés',
+  'Pare-chocs couleur carrosserie',
+  'Hayon avec essuie-glace arrière',
+  'Attelage de remorque',
+];
+async function checklistScene(lt) {
+  blueprintBg(lt);
+  hud('07 / 07', prog(lt, 0.2, 0.6));
+  txt('ÉQUIPEMENTS', 70, 300, { font: `600 26px ${F_MONO}`, ls: 6, color: C.acc, alpha: prog(lt, 0.1, 0.6) });
+  revealText('Tout est là.', 64, 410, 104, prog(lt, 0.2, 1.0), { ls: -2 });
+  let y = 560;
+  CHECK.forEach((c, i) => {
+    const t0 = 0.7 + i * 0.2;
+    const k = prog(lt, t0, t0 + 0.45);
+    if (k > 0) {
+      const e = eOutExpo(k);
+      ctx.save(); ctx.globalAlpha = k;
+      const x = 70 + (1 - e) * 80;
+      ctx.strokeStyle = C.acc; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(x + 24, y - 14, 24, 0, 7); ctx.stroke();
+      const ck = prog(lt, t0 + 0.15, t0 + 0.45);
+      ctx.beginPath(); ctx.lineWidth = 4; ctx.strokeStyle = C.ink; ctx.lineCap = 'round';
+      ctx.setLineDash([40 * ck, 50]);
+      ctx.moveTo(x + 13, y - 14); ctx.lineTo(x + 21, y - 5); ctx.lineTo(x + 37, y - 24); ctx.stroke();
+      ctx.setLineDash([]);
+      txt(c, x + 76, y - 2, { font: `600 38px ${F_BODY}` });
+      ctx.strokeStyle = 'rgba(255,255,255,0.07)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x, y + 30); ctx.lineTo(W - 70, y + 30); ctx.stroke();
+      ctx.restore();
+    }
+    y += 98;
+  });
+}
+
+async function outroScene(lt, dur) {
+  const st = 27.0 + lt * 0.36;
+  await footage(st, lerp(1.25, 1.05, eOutCubic(lt / dur)), 0.5, 0.5);
+  ctx.fillStyle = 'rgba(3,5,8,0.35)'; ctx.fillRect(0, 0, W, H);
+  vignette(0.7); gradTop(0.6); gradBottom(0.96, 0.42);
+  txt('VOLKSWAGEN', 74, 1210, { font: `500 40px ${F_MONO}`, ls: 18, alpha: prog(lt, 0.2, 0.8) });
+  revealText('CADDY', 56, 1430, 260, prog(lt, 0.1, 0.9), { ls: -8 });
+  txt('Spacieux. Fiable. Élégant.', 74, 1520, { font: `500 46px ${F_BODY}`, alpha: prog(lt, 0.8, 1.4) });
+  // CTA
+  const ck = eOutBack(prog(lt, 1.3, 1.8));
+  if (ck > 0) {
+    ctx.save(); ctx.translate(74, 1590); ctx.scale(ck, ck);
+    ctx.fillStyle = C.acc; ctx.fillRect(0, 0, 420, 92);
+    txt('À VENDRE', 210, 48, { font: `900 50px ${F_TITLE}`, ls: 4, align: 'center', base: 'middle', color: C.bg });
+    ctx.restore();
+  }
+  txt('Contactez-nous dès maintenant', 74, 1760, { font: `600 38px ${F_BODY}`, alpha: prog(lt, 1.8, 2.4) });
+  txt('Visite & essai sur rendez-vous', 74, 1810, { font: `400 30px ${F_BODY}`, color: C.mute, alpha: prog(lt, 2.1, 2.7) });
+  // shimmer sweep across CADDY
+  const sk = prog(lt, 2.6, 3.6);
+  if (sk > 0 && sk < 1) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const x = lerp(-300, W + 300, sk);
+    const g = ctx.createLinearGradient(x - 120, 0, x + 120, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 1180, W, 280); ctx.restore();
+  }
+  // fade to black
+  const fk = prog(lt, dur - 1.4, dur);
+  if (fk > 0) { ctx.fillStyle = `rgba(0,0,0,${fk})`; ctx.fillRect(0, 0, W, H); }
+}
+
+const SCENES = [
+  { a: 0, b: 3, fn: introScene },
+  { a: 3, b: 8, fn: heroScene },
+  { a: 8, b: 12, fn: featureScene({ src: 5.4, rate: 1.0, z0: 1.0, z1: 1.45, fx: 0.42, fy: 0.78, chapter: '01 / 07', kicker: 'ÉCLAIRAGE', title: ['SIGNATURE', 'LED'], sub: 'Optiques avec feux de jour à LED', scan: 'OPTIQUE' }) },
+  { a: 12, b: 18.5, fn: anatScene(HEAD, '01', 'Optique LED', 'Bloc optique avant — vue éclatée', '01 / 07') },
+  { a: 18.5, b: 22.5, fn: featureScene({ src: 26.9, rate: 0.68, z0: 1.05, z1: 1.5, fx: 0.62, fy: 0.62, chapter: '02 / 07', kicker: 'SOUS LE CAPOT', title: ['MOTEUR', 'TDI'], sub: 'Turbo Diesel à injection directe', scan: 'MOTEUR' }) },
+  { a: 22.5, b: 31, fn: anatScene(ENG, '02', 'Moteur TDI', 'Turbo Diesel Injection — 4 cylindres', '02 / 07') },
+  { a: 31, b: 35, fn: featureScene({ src: 17.0, rate: 0.75, z0: 1.05, z1: 1.55, fx: 0.45, fy: 0.78, chapter: '03 / 07', kicker: 'ROUES & FREINAGE', title: ['JANTES', 'ALLIAGE'], sub: 'Bi-ton diamantées — freins à disque', scan: 'FREINAGE' }) },
+  { a: 35, b: 42, fn: anatScene(BRK, '03', 'Freinage', 'Disque ventilé, étrier, plaquettes, ABS', '03 / 07') },
+  { a: 42, b: 46, fn: featureScene({ src: 23.0, rate: 0.85, z0: 1.0, z1: 1.25, fx: 0.5, fy: 0.55, chapter: '04 / 07', kicker: 'POLYVALENCE', title: ['PENSÉ POUR', 'LA VIE'], sub: 'Porte coulissante • vitres surteintées', scan: 'CARROSSERIE' }) },
+  { a: 46, b: 53, fn: anatScene(PRO, '04', 'Plan général', 'Équipements extérieurs — profil', '04 / 07') },
+  { a: 53, b: 56, fn: featureScene({ src: 14.0, rate: 0.8, z0: 1.0, z1: 1.3, fx: 0.55, fy: 0.62, chapter: '05 / 07', kicker: 'ARRIÈRE', title: ['HAYON &', 'ATTELAGE'], sub: 'Grand coffre, prêt à tracter' }) },
+  { a: 56, b: 59, fn: featureScene({ src: 30.0, rate: 0.75, z0: 1.0, z1: 1.3, fx: 0.62, fy: 0.42, chapter: '06 / 07', kicker: 'FINITIONS', title: ['DÉTAILS', 'CHROMÉS'], sub: 'Rétroviseurs chromés • barres de toit' }) },
+  { a: 59, b: 65, fn: checklistScene },
+  { a: 65, b: END, fn: outroScene },
+];
+
+// ---------------------------------------------------------------- grain
+const grains = [];
+for (let g = 0; g < 4; g++) {
+  const c = document.createElement('canvas'); c.width = 540; c.height = 960;
+  const x = c.getContext('2d'); const id = x.createImageData(540, 960);
+  for (let i = 0; i < id.data.length; i += 4) { const v = Math.random() * 255; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 255; }
+  x.putImageData(id, 0, 0); grains.push(c);
+}
+
+// ------------------------------------------------------------- master
+async function render(t) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  const sc = SCENES.find(s => t >= s.a && t < s.b) || SCENES[SCENES.length - 1];
+  const lt = t - sc.a;
+
+  // camera: punch-in before hits, settle after hits, shake
+  let scale = 1, sx = 0, sy = 0, rot = 0, flash = 0;
+  for (const b of BOOMS) {
+    const d = t - b;
+    if (d > -0.14 && d < 0) scale *= 1 + 0.16 * eOutCubic((d + 0.14) / 0.14);
+    if (d >= 0 && d < 0.6) {
+      const k = d / 0.6;
+      scale *= 1 + 0.14 * (1 - eOutExpo(k));
+      const a = 34 * Math.pow(1 - k, 2);
+      sx += (rnd(t * 97) - 0.5) * 2 * a; sy += (rnd(t * 131) - 0.5) * 2 * a;
+      rot += (rnd(t * 57) - 0.5) * 0.02 * (1 - k);
+      flash = Math.max(flash, Math.pow(1 - clamp(d / 0.35), 2));
+    }
+  }
+  for (const b of SOFTS) {
+    const d = t - b;
+    if (d > -0.1 && d < 0) scale *= 1 + 0.07 * ((d + 0.1) / 0.1);
+    if (d >= 0 && d < 0.4) { const k = d / 0.4; scale *= 1 + 0.07 * (1 - eOutExpo(k)); flash = Math.max(flash, 0.45 * Math.pow(1 - clamp(d / 0.22), 2)); }
+  }
+  ctx.save();
+  ctx.translate(W / 2 + sx, H / 2 + sy); ctx.rotate(rot); ctx.scale(scale, scale); ctx.translate(-W / 2, -H / 2);
+  await sc.fn(lt, sc.b - sc.a);
+  ctx.restore();
+
+  // impact ring + streaks
+  for (const b of BOOMS) {
+    const d = t - b;
+    if (d >= 0 && d < 0.5) {
+      const k = d / 0.5;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = `rgba(190,235,255,${0.8 * (1 - k)})`; ctx.lineWidth = 18 * (1 - k) + 2;
+      ctx.beginPath(); ctx.arc(W / 2, H / 2, eOutExpo(k) * 1300, 0, 7); ctx.stroke();
+      for (let i = 0; i < 10; i++) {
+        const yy = rnd(b * 10 + i) * H, ww = W * (0.3 + rnd(b + i * 3) * 0.7);
+        ctx.fillStyle = `rgba(200,240,255,${0.5 * (1 - k)})`;
+        ctx.fillRect(rnd(b * 7 + i) * W - ww / 2 + (k * 400 * (i % 2 ? 1 : -1)), yy, ww, 2 + rnd(i) * 3);
+      }
+      ctx.restore();
+    }
+  }
+  if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash})`; ctx.fillRect(0, 0, W, H); }
+
+  // grain
+  ctx.save(); ctx.globalAlpha = 0.06; ctx.globalCompositeOperation = 'overlay';
+  ctx.drawImage(grains[Math.floor(t * 30) % 4], 0, 0, W, H); ctx.restore();
+  // fade in from black at very start
+  if (t < 0.15) { ctx.fillStyle = `rgba(0,0,0,${1 - t / 0.15})`; ctx.fillRect(0, 0, W, H); }
+}
+window.render = render;
+window.ready = (async () => {
+  await document.fonts.load(`900 100px "Inter Display"`);
+  await document.fonts.load(`300 100px "Inter Display"`);
+  await document.fonts.load(`800 100px "Inter Display"`);
+  await document.fonts.load(`400 40px "Inter"`);
+  await document.fonts.load(`600 40px "Inter"`);
+  await document.fonts.load(`600 40px "JetBrains Mono"`);
+  return true;
+})();
+window.END = END; window.BOOMS = BOOMS; window.SOFTS = SOFTS;
+</script>
+</body></html>
